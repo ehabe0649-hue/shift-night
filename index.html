@@ -265,7 +265,8 @@
       document.getElementById('celebrationTitle').textContent = title;
       document.getElementById('celebrationSubtitle').textContent = subtitle;
       document.getElementById('celebrationTotal').textContent = formatCurrency(total);
-      document.getElementById('celebrationHeroName').textContent = 'فريق Shift Night';
+      const celebrationHeroName = document.getElementById('celebrationHeroName');
+      if (celebrationHeroName) celebrationHeroName.textContent = 'فريق Shift Night';
       const heroImg = document.getElementById('celebrationHeroImg');
       if (heroImg) heroImg.style.display = 'none';
       const secondImg = overlay.querySelectorAll('img')[1];
