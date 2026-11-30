@@ -66,8 +66,35 @@
       display: none; flex-direction: column; align-items: center; justify-content: center;
       backdrop-filter: blur(8px); padding: 20px; text-align: center;
     }
-    #celebrationOverlay.show { display: flex; animation: fadeIn 0.5s ease; }
-    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    #celebrationOverlay {
+      overflow-y: auto; overflow-x: hidden; gap: 10px;
+      background:
+        radial-gradient(circle at 15% 18%, rgba(16,185,129,.20), transparent 28%),
+        radial-gradient(circle at 85% 22%, rgba(245,158,11,.18), transparent 30%),
+        radial-gradient(circle at 50% 100%, rgba(99,102,241,.16), transparent 36%),
+        rgba(2, 6, 23, 0.96);
+    }
+    #celebrationOverlay.show { display: flex; animation: celebrationEnter .75s cubic-bezier(.16,1,.3,1); }
+    @keyframes celebrationEnter { 0% { opacity:0; transform:scale(.94); filter:blur(8px); } 100% { opacity:1; transform:scale(1); filter:blur(0); } }
+    #celebrationOverlay.show #celebrationTitle { animation: titlePop .85s .1s both; }
+    #celebrationOverlay.show #celebrationTotal { animation: totalPulse 2.4s .35s ease-in-out infinite; }
+    @keyframes titlePop { 0% { opacity:0; transform:translateY(-25px) scale(.88); } 70% { transform:translateY(4px) scale(1.03); } 100% { opacity:1; transform:translateY(0) scale(1); } }
+    @keyframes totalPulse { 0%,100% { box-shadow:0 0 18px rgba(16,185,129,.18); } 50% { box-shadow:0 0 42px rgba(16,185,129,.42); } }
+    #celebrationWinnersGallery { width:min(96vw,1120px); display:grid; grid-template-columns:repeat(auto-fit,minmax(var(--winner-cell,86px),1fr)); gap:12px 8px; align-items:start; justify-items:center; margin:0 auto 8px; }
+    .celebration-winner { width:100%; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px; animation:winnerRise .65s both; animation-delay:var(--winner-delay,0ms); }
+    .celebration-winner-photo { width:var(--winner-photo,76px); height:var(--winner-photo,76px); border-radius:50%; overflow:hidden; border:3px solid #fbbf24; background:linear-gradient(135deg,#1e293b,#0f172a); box-shadow:0 0 0 4px rgba(251,191,36,.12),0 0 24px rgba(16,185,129,.2); }
+    .celebration-winner-photo img { width:100%; height:100%; object-fit:cover; }
+    .celebration-winner-name { max-width:100%; padding:3px 8px; border-radius:999px; background:rgba(245,158,11,.96); color:#111827; font-size:clamp(9px,1.2vw,12px); font-weight:900; line-height:1.35; overflow-wrap:anywhere; }
+    @keyframes winnerRise { 0% { opacity:0; transform:translateY(26px) scale(.72) rotate(-5deg); } 75% { transform:translateY(-3px) scale(1.04); } 100% { opacity:1; transform:translateY(0) scale(1) rotate(0); } }
+    .celebration-confetti { position:fixed; top:-18px; z-index:10001; width:9px; height:14px; pointer-events:none; border-radius:2px; animation:celebrationRain var(--fall-time,3.8s) linear forwards; }
+    @keyframes celebrationRain { to { transform:translate3d(var(--drift,40px),110vh,0) rotate(900deg); opacity:.15; } }
+    @media (max-width:640px) {
+      #celebrationOverlay { justify-content:flex-start; padding:58px 12px 22px; }
+      #celebrationTitle { font-size:clamp(27px,8vw,42px); margin-bottom:4px; }
+      #celebrationSubtitle { font-size:clamp(16px,4.5vw,22px); margin-bottom:8px; }
+      #celebrationTotal { font-size:clamp(32px,10vw,48px); padding:14px 20px; margin-bottom:10px; }
+      #celebrationBreakdown { margin-bottom:8px; }
+    }
 
     /* إشعار تحصيل مباشر يظهر لكل المستخدمين المتصلين */
     #moneyAnnouncement { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -150%); z-index: 10050; width: min(92vw, 440px); background: linear-gradient(135deg,#059669,#16a34a); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 18px; padding: 15px 20px; box-shadow: 0 18px 45px rgba(5,150,105,.35); display: flex; align-items: center; gap: 13px; opacity: 0; transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .35s ease; direction: rtl; }
@@ -94,20 +121,7 @@
       <span id="celebrationTotal">0</span> <span class="text-xl text-slate-400">EGP</span>
     </div>
     <div id="celebrationBreakdown" class="hidden w-full max-w-5xl mb-6 rounded-2xl border border-emerald-500/30 bg-slate-900/70 p-3 text-sm"></div>
-    <div class="flex gap-4 mb-8">
-      <div class="relative">
-         <div class="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-amber-500 overflow-hidden bg-slate-800 flex items-center justify-center">
-           <img id="celebrationHeroImg" src="" class="w-full h-full object-cover" onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\\'text-4xl\\'>👤</span>';" />
-         </div>
-         <span class="absolute -bottom-2 bg-amber-500 text-slate-950 text-xs font-black px-3 py-1 rounded-full" id="celebrationHeroName">Top</span>
-      </div>
-       <div class="relative">
-         <div class="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-amber-500 overflow-hidden bg-slate-800 flex items-center justify-center">
-           <img src="https://raw.githubusercontent.com/ehabe0649-hue/shift-night/main/Mohamed_Maher.jpg" class="w-full h-full object-cover" onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\\'text-4xl\\'>👤</span>';" />
-         </div>
-         <span class="absolute -bottom-2 bg-amber-500 text-slate-950 text-xs font-black px-3 py-1 rounded-full">Mohamed Maher</span>
-      </div>
-    </div>
+    <div id="celebrationWinnersGallery" aria-live="polite"></div>
     <p class="text-lg sm:text-2xl text-slate-300 italic max-w-2xl leading-relaxed">
       "شكراً لكل مجهوداتكم، أنتم الأبطال الحقيقيون! استمروا في التميز والنجاح، ونحن معكم دائماً. 🌟"
     </p>
@@ -217,13 +231,33 @@
 
     function closeCelebration() {
       // إغلاق محلي لهذا الجهاز فقط؛ لا نكتب أي حالة إغلاق في Firebase.
-      document.getElementById('celebrationOverlay')?.classList.remove('show');
+      const overlay = document.getElementById('celebrationOverlay');
+      overlay?.classList.remove('show');
+      overlay?.querySelectorAll('.celebration-confetti').forEach(el => el.remove());
       if (celebrationAudioPlayer) {
         celebrationAudioPlayer.pause();
         celebrationAudioPlayer.currentTime = 0;
       }
     }
     window.closeCelebration = closeCelebration;
+
+    function launchCelebrationConfetti() {
+      const overlay = document.getElementById('celebrationOverlay');
+      if (!overlay) return;
+      overlay.querySelectorAll('.celebration-confetti').forEach(el => el.remove());
+      const pieces = 90;
+      for (let i = 0; i < pieces; i++) {
+        const piece = document.createElement('span');
+        piece.className = 'celebration-confetti';
+        piece.style.left = `${Math.random() * 100}vw`;
+        piece.style.background = ['#fbbf24','#34d399','#60a5fa','#f472b6','#ffffff'][i % 5];
+        piece.style.setProperty('--fall-time', `${2.8 + Math.random() * 2.2}s`);
+        piece.style.setProperty('--drift', `${Math.round(Math.random() * 180 - 90)}px`);
+        piece.style.animationDelay = `${Math.random() * 1.2}s`;
+        overlay.appendChild(piece);
+        setTimeout(() => piece.remove(), 6500);
+      }
+    }
 
     function showTeamCelebration(title, subtitle, total, eventKey, message, featuredWinners = []) {
       const overlay = document.getElementById('celebrationOverlay');
@@ -253,6 +287,28 @@
       const breakdown = featuredWinners.length
         ? featuredWinners.map(w => [w.name, Number(w.total) || 0])
         : Object.entries(dailyByEmployee).filter(([, amount]) => amount > 0).sort((a,b) => b[1]-a[1]);
+      const galleryEl = document.getElementById('celebrationWinnersGallery');
+      if (galleryEl) {
+        const photoWinners = (featuredWinners.length
+          ? featuredWinners.map(w => ({ name: w.name, total: Number(w.total) || 0 }))
+          : breakdown.map(([name, amount]) => ({ name, total: Number(amount) || 0 })))
+          .filter(w => w.name && w.name !== 'غير معروف' && w.name !== 'غير محدد');
+        const count = photoWinners.length;
+        const photoSize = count > 18 ? 48 : count > 12 ? 56 : count > 7 ? 68 : 88;
+        const cellSize = count > 18 ? 60 : count > 12 ? 68 : count > 7 ? 78 : 96;
+        galleryEl.style.setProperty('--winner-photo', `${photoSize}px`);
+        galleryEl.style.setProperty('--winner-cell', `${cellSize}px`);
+        galleryEl.innerHTML = photoWinners.map((winner, index) => {
+          const safeName = String(winner.name).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+          const imageUrl = getEmployeeImage(winner.name);
+          return `<div class="celebration-winner" style="--winner-delay:${Math.min(index * 65, 900)}ms">
+            <div class="celebration-winner-photo"><img src="${imageUrl}" alt="${safeName}" loading="eager" onerror="this.style.display='none';this.parentElement.innerHTML='<span style=&quot;display:grid;place-items:center;height:100%;font-size:24px&quot;>👤</span>'"></div>
+            <span class="celebration-winner-name">${safeName}</span>
+          </div>`;
+        }).join('');
+        galleryEl.style.display = count ? 'grid' : 'none';
+      }
+      launchCelebrationConfetti();
       const breakdownEl = document.getElementById('celebrationBreakdown');
       if (breakdownEl) {
         breakdownEl.innerHTML = breakdown.length
@@ -391,7 +447,7 @@
         await publishCelebrationEvent({
           eventKey: 'manual', date: today, timestamp: Date.now(),
           title: winners.length === 1 ? `🎉 تحية خاصة لـ ${winners[0].name}!` : '🎉 أبطال Shift Night!',
-          subtitle: 'احتفال خاص باختيار المدير',
+          subtitle: 'تحية لأبطالنا! تستاهلوا التصفيق 👏',
           total: winners.reduce((sum, item) => sum + item.total, 0),
           winners,
           message: 'كل مجهود يستحق التقدير… شكرًا ليكم يا أبطال! 💚'
@@ -695,7 +751,7 @@
           } else if (event.eventKey === 'individual' && state.celebrationAudio?.individualEnabled) {
             showTeamCelebration(event.title || '🏆 أبطال التحدي الفردي!', event.subtitle || 'تحقق الهدف الفردي', event.total || 0, 'individual', event.message, event.winners || []);
           } else if (event.eventKey === 'manual') {
-            showTeamCelebration(event.title || '🎉 احتفال خاص!', event.subtitle || 'احتفال باختيار المدير', event.total || 0, 'manual', event.message, event.winners || []);
+            showTeamCelebration(event.title || '🎉 احتفال خاص!', event.subtitle || 'تحية لأبطالنا! تستاهلوا التصفيق 👏', event.total || 0, 'manual', event.message, event.winners || []);
           }
         });
 
