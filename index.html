@@ -303,6 +303,15 @@
         .sort((a, b) => b.total - a.total);
     }
 
+    function getManagerEmployeeNames() {
+      const names = new Set(INITIAL_EMPLOYEES);
+      state.collections.forEach(item => {
+        const name = String(item.employeeName || '').trim();
+        if (name && name !== 'غير معروف' && name !== 'غير محدد') names.add(name);
+      });
+      return [...names].sort((a, b) => a.localeCompare(b, 'ar'));
+    }
+
     async function publishCelebrationEvent(eventData) {
       if (!window.CloudDB?.db || !window.CloudDB?.auth?.currentUser) {
         throw new Error('Firebase غير متصل؛ لا يمكن مزامنة الاحتفال مع كل الأجهزة.');
@@ -354,6 +363,44 @@
         });
         alert('تم إرسال الاحتفال للفائزين المختارين على كل الأجهزة.');
       } catch (e) { alert('تعذر إرسال الاحتفال. تأكد من اتصال Firebase.'); }
+    };
+
+    window.toggleAllManualCelebrationEmployees = function(checked) {
+      document.querySelectorAll('.manual-employee-check').forEach(el => { el.checked = !!checked; });
+    };
+
+    window.clearManualCelebrationEmployees = function() {
+      document.querySelectorAll('.manual-employee-check').forEach(el => { el.checked = false; });
+      const all = document.getElementById('manualCelebrationSelectAll');
+      if (all) all.checked = false;
+    };
+
+    window.runManualEmployeeCelebration = async function() {
+      if (!state.isAdminLoggedIn) return alert('الاحتفال اليدوي متاح للمدير فقط.');
+      const selected = [...document.querySelectorAll('.manual-employee-check:checked')]
+        .map(el => decodeURIComponent(el.value));
+      if (!selected.length) return alert('اختار موظفًا واحدًا على الأقل للاحتفال به.');
+      const today = getTodayString();
+      const winners = selected.map(name => ({
+        name,
+        total: state.collections
+          .filter(item => item.date === today && item.employeeName === name)
+          .reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
+      }));
+      try {
+        await publishCelebrationEvent({
+          eventKey: 'manual', date: today, timestamp: Date.now(),
+          title: winners.length === 1 ? `🎉 تحية خاصة لـ ${winners[0].name}!` : '🎉 أبطال Shift Night!',
+          subtitle: 'احتفال خاص باختيار المدير',
+          total: winners.reduce((sum, item) => sum + item.total, 0),
+          winners,
+          message: 'كل مجهود يستحق التقدير… شكرًا ليكم يا أبطال! 💚'
+        });
+        alert(`تم إرسال الاحتفال إلى ${winners.length} موظف/موظفين على كل الأجهزة.`);
+      } catch (err) {
+        console.error('Manual employee celebration failed:', err);
+        alert('تعذر إرسال الاحتفال. تأكد من اتصال Firebase وحاول مرة أخرى.');
+      }
     };
 
     window.stopCelebrationForAll = async function() {
@@ -479,14 +526,16 @@
       { value: 'audio/song_19.mp3', label: 'لما نحب عملنا' },
       { value: 'audio/song_20.mp3', label: 'نمبر 1' },
       { value: 'audio/song_21.mp3', label: 'هي مش مجهود' },
-      { value: 'audio/song_22.mp3', label: 'وحياة قلبي' }
+      { value: 'audio/song_22.mp3', label: 'وحياة قلبي' },
+      { value: 'audio/song_23.mp3', label: 'السيناوي' }
     ];
 
     function playEventSong(eventKey) {
       const cfg = state.celebrationAudio || {};
-      const enabledKey = eventKey === 'individual' ? 'individualEnabled' : eventKey + 'Enabled';
-      const songKey = eventKey === 'individual' ? 'individualSong' : eventKey + 'Song';
-      if (!cfg[enabledKey] || !cfg[songKey]) return;
+      const isManualEmployeeEvent = eventKey === 'manual';
+      const enabledKey = (eventKey === 'individual' || isManualEmployeeEvent) ? 'individualEnabled' : eventKey + 'Enabled';
+      const songKey = (eventKey === 'individual' || isManualEmployeeEvent) ? 'individualSong' : eventKey + 'Song';
+      if ((!isManualEmployeeEvent && !cfg[enabledKey]) || !cfg[songKey]) return;
       try {
         if (celebrationAudioPlayer) {
           celebrationAudioPlayer.pause();
@@ -645,6 +694,8 @@
             showTeamCelebration('🌙 نهاية وردية سعيدة!', 'إجمالي تحصيل الفريق اليوم:', getDailyTotal(), 'shift', 'شكرًا على تعبكم ومجهودكم النهارده يا أبطال!');
           } else if (event.eventKey === 'individual' && state.celebrationAudio?.individualEnabled) {
             showTeamCelebration(event.title || '🏆 أبطال التحدي الفردي!', event.subtitle || 'تحقق الهدف الفردي', event.total || 0, 'individual', event.message, event.winners || []);
+          } else if (event.eventKey === 'manual') {
+            showTeamCelebration(event.title || '🎉 احتفال خاص!', event.subtitle || 'احتفال باختيار المدير', event.total || 0, 'manual', event.message, event.winners || []);
           }
         });
 
@@ -1109,6 +1160,29 @@
                   <button onclick="runSelectedIndividualCelebration()" class="mt-3 bg-violet-600 hover:bg-violet-500 text-white text-xs font-black px-4 py-3 rounded-xl">🎉 احتفل بالمختارين</button>
                 </div>
               </div>
+              <div class="bg-slate-900/60 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
+                <div>
+                  <h4 class="font-black text-emerald-300">🎉 احتفال يدوي بأي موظف</h4>
+                  <p class="text-xs text-slate-400 mt-1">اختار أي موظف حتى لو لم يحقق التحدي الفردي، أو حدد الكل. الاحتفال يُرسل لكل الأجهزة المتصلة.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 border-b border-slate-700 pb-3">
+                  <label class="flex items-center gap-2 text-sm font-bold text-white">
+                    <input id="manualCelebrationSelectAll" type="checkbox" onchange="toggleAllManualCelebrationEmployees(this.checked)" class="accent-emerald-500 w-4 h-4">
+                    تحديد كل الموظفين
+                  </label>
+                  <button type="button" onclick="clearManualCelebrationEmployees()" class="text-xs bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg">إلغاء التحديد</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto custom-scrollbar">
+                  ${getManagerEmployeeNames().map(name => `
+                    <label class="flex items-center gap-2 rounded-xl bg-slate-800 p-3 text-sm">
+                      <input type="checkbox" class="manual-employee-check accent-emerald-500" value="${encodeURIComponent(name)}">
+                      <img src="${getEmployeeImage(name)}" class="w-9 h-9 rounded-full object-cover" onerror="this.style.display='none'">
+                      <span class="font-bold text-slate-100">${name}</span>
+                    </label>
+                  `).join('')}
+                </div>
+                <button type="button" onclick="runManualEmployeeCelebration()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black px-5 py-3 rounded-xl">🎊 تشغيل الاحتفال للمختارين</button>
+              </div>
               <div class="flex flex-wrap gap-2">
                 <button onclick="saveCelebrationAudioSettings()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black px-5 py-3 rounded-xl">💾 حفظ إعدادات الأغاني</button>
                 <button onclick="stopCelebrationSong()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-4 py-3 rounded-xl">⏹ إيقاف الأغنية</button>
@@ -1188,12 +1262,12 @@
             </div>
             <div class="glass-card rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3">
               <div class="text-xs text-slate-300 font-bold">
-                ${state.dateRangeFilter === 'specific_day' ? `اليوم المحدد: <span class="text-amber-400">${state.specificDate}</span> — المحدد: <span class="text-emerald-400">${state.selectedTransactionIds.length}</span> معاملة` : 'لاستخدام الحذف الجماعي، اختر Specific Day وحدد التاريخ أولاً'}
+                النتائج الحالية: <span class="text-amber-400">${filtered.length}</span> معاملة — المحدد: <span class="text-emerald-400">${state.selectedTransactionIds.length}</span> معاملة${state.selectedEmployeeFilter !== 'all' ? ` — الموظف: ${state.selectedEmployeeFilter}` : ''}
               </div>
               <div class="flex flex-wrap gap-2">
-                <button onclick="toggleAllVisibleTransactions(true)" ${state.dateRangeFilter !== 'specific_day' || filtered.length === 0 ? 'disabled' : ''} class="bg-slate-700 disabled:opacity-40 text-white text-xs font-black px-4 py-2.5 rounded-xl">تحديد الكل</button>
+                <button onclick="toggleAllVisibleTransactions(true)" ${filtered.length === 0 ? 'disabled' : ''} class="bg-slate-700 disabled:opacity-40 text-white text-xs font-black px-4 py-2.5 rounded-xl">تحديد كل النتائج الحالية</button>
                 <button onclick="toggleAllVisibleTransactions(false)" ${state.selectedTransactionIds.length === 0 ? 'disabled' : ''} class="bg-slate-700 disabled:opacity-40 text-white text-xs font-black px-4 py-2.5 rounded-xl">إلغاء التحديد</button>
-                <button onclick="deleteSelectedTransactions()" ${state.dateRangeFilter !== 'specific_day' || state.selectedTransactionIds.length === 0 ? 'disabled' : ''} class="bg-red-700 disabled:opacity-40 text-white text-xs font-black px-4 py-2.5 rounded-xl">حذف المحدد (${state.selectedTransactionIds.length})</button>
+                <button onclick="deleteSelectedTransactions()" ${state.selectedTransactionIds.length === 0 ? 'disabled' : ''} class="bg-red-700 disabled:opacity-40 text-white text-xs font-black px-4 py-2.5 rounded-xl">حذف المحدد (${state.selectedTransactionIds.length})</button>
               </div>
             </div>
             <div class="glass-card rounded-3xl overflow-hidden">
@@ -1308,7 +1382,6 @@
     };
 
     window.toggleAllVisibleTransactions = function(checked) {
-      if (state.dateRangeFilter !== 'specific_day') return;
       const visibleIds = getFilteredCollections().map(item => item.id);
       state.selectedTransactionIds = checked
         ? [...new Set([...state.selectedTransactionIds, ...visibleIds])]
@@ -1317,18 +1390,20 @@
     };
 
     window.deleteSelectedTransactions = async function() {
-      if (state.dateRangeFilter !== 'specific_day' || !state.specificDate) {
-        alert('اختار يوم محدد الأول قبل الحذف الجماعي.');
-        return;
-      }
+      if (!state.isAdminLoggedIn) return alert('الحذف الجماعي متاح للمدير فقط.');
       const selected = getFilteredCollections().filter(item =>
-        state.selectedTransactionIds.includes(item.id) && item.date === state.specificDate
+        state.selectedTransactionIds.includes(item.id)
       );
       if (!selected.length) {
-        alert('مفيش معاملات محددة للحذف في اليوم ده.');
+        alert('مفيش معاملات محددة ضمن النتائج الحالية.');
         return;
       }
-      if (!confirm(`تأكيد حذف ${selected.length} معاملة من يوم ${state.specificDate}؟ لا يمكن التراجع عن الحذف.`)) return;
+      const scopeLabel = state.selectedEmployeeFilter !== 'all'
+        ? `للموظف ${state.selectedEmployeeFilter}`
+        : (state.dateRangeFilter === 'specific_day' ? `ليوم ${state.specificDate}` :
+          state.dateRangeFilter === 'month' ? `لشهر ${state.specificMonth}` :
+          state.dateRangeFilter === 'today' ? 'لتحصيلات اليوم' : 'من كل الفترات');
+      if (!confirm(`تأكيد حذف ${selected.length} معاملة ${scopeLabel}؟ لا يمكن التراجع عن الحذف.`)) return;
 
       const cloudItems = selected.filter(item => item.id && !String(item.id).startsWith('col-'));
       const localItems = selected.filter(item => !item.id || String(item.id).startsWith('col-'));
@@ -1336,9 +1411,12 @@
       try {
         if (cloudItems.length && window.CloudDB && window.CloudDB.db && window.CloudDB.auth.currentUser) {
           const { db, appId, doc, deleteDoc } = window.CloudDB;
-          await Promise.all(cloudItems.map(item =>
-            deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'collections', item.id))
-          ));
+          for (let i = 0; i < cloudItems.length; i += 250) {
+            const batch = cloudItems.slice(i, i + 250);
+            await Promise.all(batch.map(item =>
+              deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'collections', item.id))
+            ));
+          }
         } else if (cloudItems.length) {
           throw new Error('Cloud connection unavailable; bulk cloud delete cancelled.');
         }
