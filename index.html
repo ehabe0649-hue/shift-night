@@ -172,10 +172,10 @@ function isSantaHatActive() {
   return m === 12 || (m === 1 && d === 1);
 }
 
-function getSantaHatHTML(sizeClass = 'w-20 h-16 -top-6 left-1/2 -translate-x-1/2') {
+function getSantaHatHTML(sizeClass = 'w-20 h-14 sm:w-24 sm:h-16 -top-10 sm:-top-14 left-1/2 -translate-x-1/2 rotate-6') {
   if (!isSantaHatActive()) return '';
   return `
-    <svg viewBox="0 0 120 90" class="absolute ${sizeClass} rotate-6 pointer-events-none z-20 drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)]" xmlns="http://www.w3.org/2000/svg">
+    <svg viewBox="0 0 120 90" class="absolute ${sizeClass} pointer-events-none z-20 drop-shadow-[0_4px_6px_rgba(0,0,0,0.45)]" xmlns="http://www.w3.org/2000/svg">
       <path d="M22 65 C25 25, 65 10, 98 42 C82 46, 86 56, 76 58 C58 36, 42 42, 36 65 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5" stroke-linejoin="round"/>
       <path d="M36 65 C42 42, 58 36, 76 58 C62 50, 48 52, 36 65 Z" fill="#b91c1c" opacity="0.6"/>
       <path d="M12 62 C35 54, 65 56, 84 66 C88 74, 78 80, 68 76 C48 68, 28 68, 14 74 C6 70, 6 65, 12 62 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
@@ -1341,7 +1341,7 @@ function renderGlobalBackgroundCard() {
   <div class="w-28 h-28 sm:w-32 sm:h-32 rounded-full border-4 border-amber-500 shadow-[0_0_20px_rgba(245,158,11,0.5)] overflow-hidden bg-slate-800 flex items-center justify-center">
     <img src="${getEmployeeImage(dailyHero.name)}" alt="${dailyHero.name}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\'text-4xl\'>👤</span>'" />
   </div>
-  ${getSantaHatHTML('w-16 h-14 sm:w-20 sm:h-16 -top-5 left-1/2 -translate-x-1/2')}
+  ${getSantaHatHTML('w-16 h-12 sm:w-20 sm:h-14 -top-8 sm:-top-12 left-1/2 -translate-x-1/2 rotate-6')}
   <div class="absolute -bottom-2 -right-2 bg-amber-500 text-slate-950 font-black text-xl w-10 h-10 rounded-full flex items-center justify-center border-4 border-slate-900 shadow-lg">1</div>
 </div>
             <div class="text-center sm:text-right flex-1">
