@@ -96,6 +96,13 @@
       #celebrationBreakdown { margin-bottom:8px; }
     }
 
+    /* خلفية متحركة يحددها المدير */
+    body::before { content:""; position:fixed; inset:0; z-index:0; pointer-events:none; background-image:var(--shift-night-bg, none); background-size:cover; background-position:center; background-repeat:no-repeat; opacity:.34; }
+    /* قبعة بابا نويل على صور الموظفين */
+    .shift-employee-photo { position:relative !important; }
+    .shift-employee-photo::after { content:"🎅"; position:absolute; top:0; right:0; z-index:5; font-size:21px; line-height:1; transform:rotate(16deg); filter:drop-shadow(0 2px 3px rgba(0,0,0,.65)); pointer-events:none; }
+    .shift-background-preview { width:100%; max-width:260px; height:110px; object-fit:cover; border-radius:12px; border:1px solid #475569; background:#020617; }
+
     /* إشعار تحصيل مباشر يظهر لكل المستخدمين المتصلين */
     #moneyAnnouncement { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -150%); z-index: 10050; width: min(92vw, 440px); background: linear-gradient(135deg,#059669,#16a34a); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 18px; padding: 15px 20px; box-shadow: 0 18px 45px rgba(5,150,105,.35); display: flex; align-items: center; gap: 13px; opacity: 0; transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .35s ease; direction: rtl; }
     #moneyAnnouncement.show { transform: translate(-50%,0); opacity: 1; }
@@ -530,6 +537,7 @@
       newsTicker: '',
       isTickerActive: false,
       tickerSpeed: 80,
+      celebrationBackground: localStorage.getItem('shift_night_background') || '',
       dateRangeFilter: 'all',
       specificDate: getTodayString(),
       specificMonth: getTodayString().slice(0, 7),
@@ -760,6 +768,16 @@
           }
         });
 
+        const backgroundDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'celebration_background');
+        onSnapshot(backgroundDocRef, (backgroundSnap) => {
+          if (backgroundSnap.exists()) {
+            const backgroundData = backgroundSnap.data();
+            state.celebrationBackground = backgroundData.url || '';
+            localStorage.setItem('shift_night_background', state.celebrationBackground);
+            applyCelebrationBackground(state.celebrationBackground);
+          }
+        });
+
         const tickerDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'news_ticker');
         onSnapshot(tickerDocRef, (docSnap) => {
           if (docSnap.exists()) {
@@ -810,6 +828,51 @@
         }
       }
     };
+
+    function applyCelebrationBackground(url) {
+      const clean = String(url || '').trim();
+      state.celebrationBackground = clean;
+      if (clean) document.documentElement.style.setProperty('--shift-night-bg', `url("${clean.replace(/"/g, '%22')}")`);
+      else document.documentElement.style.setProperty('--shift-night-bg', 'none');
+    }
+
+    window.saveCelebrationBackground = async function() {
+      const input = document.getElementById('celebrationBackgroundInput');
+      const url = (input?.value || '').trim();
+      if (url && !/^(https?:\/\/|backgrounds\/)[^\s]+\.gif(?:\?.*)?$/i.test(url)) {
+        alert('اكتب رابط GIF يبدأ بـ https:// أو مسار ملف مثل backgrounds/christmas.gif');
+        return;
+      }
+      applyCelebrationBackground(url);
+      localStorage.setItem('shift_night_background', url);
+      if (!window.CloudDB?.db || !window.CloudDB?.auth?.currentUser) {
+        alert('تم حفظ الخلفية على هذا الجهاز. للمزامنة مع كل الموظفين، تأكد من اتصال Firebase ثم اضغط حفظ مرة أخرى.');
+        return;
+      }
+      try {
+        const { db, appId, doc, setDoc } = window.CloudDB;
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'celebration_background'), { url, updatedAt: Date.now() }, { merge: true });
+        alert('تم حفظ الخلفية ومزامنتها مع أجهزة الفريق ✅');
+      } catch (e) { console.error(e); alert('تعذر مزامنة الخلفية. تأكد من الاتصال ثم حاول مرة أخرى.'); }
+    };
+
+    window.clearCelebrationBackground = async function() {
+      applyCelebrationBackground('');
+      localStorage.removeItem('shift_night_background');
+      if (window.CloudDB?.db && window.CloudDB?.auth?.currentUser) {
+        try {
+          const { db, appId, doc, setDoc } = window.CloudDB;
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'celebration_background'), { url: '', updatedAt: Date.now() }, { merge: true });
+        } catch (e) { console.error(e); }
+      }
+      render();
+    };
+
+    function decorateEmployeePhotos() {
+      document.querySelectorAll('img[src*="raw.githubusercontent.com/ehabe0649-hue/shift-night/main/"]').forEach(img => {
+        if (img.parentElement) img.parentElement.classList.add('shift-employee-photo');
+      });
+    }
 
     function render() {
       document.body.className = `theme-${state.currentTheme} min-h-screen custom-scrollbar`;
@@ -870,6 +933,9 @@
           ${renderContent()}
         </main>
       `;
+      applyCelebrationBackground(state.celebrationBackground);
+      decorateEmployeePhotos();
+      setTimeout(decorateEmployeePhotos, 250);
 
       if (state.currentView === 'admin_dashboard' && state.isAdminLoggedIn) {
         initCharts();
@@ -1163,6 +1229,18 @@
               </div>
 
               <p class="text-xs text-slate-400 mt-2">Note: The ticker appears on all pages and is visible to all employees.</p>
+            </div>
+
+            <div class="glass-card p-6 rounded-3xl border border-cyan-500/30 space-y-3">
+              <h3 class="text-sm font-black text-cyan-300">🖼️ إدارة الخلفيات المتحركة GIF</h3>
+              <p class="text-xs text-slate-400">ارفع ملف GIF داخل مجلد backgrounds في GitHub، ثم اكتب مساره هنا. مثال: backgrounds/christmas.gif أو رابط GIF مباشر.</p>
+              <input id="celebrationBackgroundInput" type="text" value="${state.celebrationBackground.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" placeholder="backgrounds/christmas.gif" class="w-full bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm" />
+              ${state.celebrationBackground ? `<img class="shift-background-preview" src="${state.celebrationBackground}" alt="معاينة الخلفية" onerror="this.style.display='none'">` : '<p class="text-xs text-slate-500">لا توجد خلفية مخصصة حاليًا.</p>'}
+              <div class="flex flex-wrap gap-2">
+                <button onclick="saveCelebrationBackground()" class="bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black px-5 py-3 rounded-xl">💾 حفظ وتطبيق الخلفية للجميع</button>
+                <button onclick="clearCelebrationBackground()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-4 py-3 rounded-xl">إزالة الخلفية</button>
+              </div>
+              <p class="text-[11px] text-cyan-200">قبعة بابا نويل ستظهر تلقائيًا فوق صور الموظفين عند عرضها في البرنامج.</p>
             </div>
 
             <div class="glass-card p-6 rounded-3xl border border-emerald-500/30 space-y-4">
@@ -1544,6 +1622,7 @@
     };
 
     window.onload = function() {
+      applyCelebrationBackground(state.celebrationBackground);
       render();
       checkCelebrationTime();
       setInterval(checkCelebrationTime, 15000);
