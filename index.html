@@ -48,21 +48,15 @@
     body.theme-espresso { background: radial-gradient(circle at top right, #1c130e, #0c0806 80%); color: #fef3c7; }
     body.theme-light { background: radial-gradient(circle at top right, #f8fafc, #e2e8f0 80%); color: #0f172a; }
     body.theme-winter {
-    background-color: #020617;
-    background-image:
-      linear-gradient(rgba(15, 23, 42, 0.55), rgba(2, 6, 23, 0.72)),
-      url('winter-bg.gif'),
-      url('winter-bg.webp'),
-      url('winter-bg.png'),
-      url('winter-bg.jpg'),
-      url('winter-bg.jpeg'),
-      url('winter-bg.avif'),
-      url('winter-bg.bmp');
-    background-position: center top;
-    background-size: cover;
-    background-repeat: no-repeat;
-    background-attachment: fixed;
-    color: #f8fafc;
+  background-color: #020617;
+  background-image:
+    linear-gradient(rgba(15, 23, 42, var(--bg-overlay-1, 0.55)), rgba(2, 6, 23, var(--bg-overlay-2, 0.72))),
+    var(--global-bg-image, url('https://raw.githubusercontent.com/ehabe0649-hue/shift-night/main/winter-bg.gif'));
+  background-position: center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  color: #f8fafc;
 }
 }     
     .glass-card { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); transition: all 0.3s ease; }
@@ -536,6 +530,12 @@
     let state = {
       currentView: 'employee',
       selectedCelebrationType: 'shift',
+    globalBackground: {
+      url: 'https://raw.githubusercontent.com/ehabe0649-hue/shift-night/main/winter-bg.gif',
+      overlay: 0.55,
+      active: true,
+      updatedAt: 0
+},
       isAdminLoggedIn: false,
       currentTheme: localStorage.getItem('shift_night_theme') || 'midnight',
       collections: JSON.parse(localStorage.getItem('shift_night_local_fallback')) || [],
@@ -786,6 +786,14 @@
           }
           render();
         });
+        const globalBgRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'global_background');
+        onSnapshot(globalBgRef, (bgSnap) => {
+          if (bgSnap.exists()) {
+            const bg = bgSnap.data();
+            state.globalBackground = { ...state.globalBackground, ...bg };
+            applyGlobalBackground(bg);
+          }
+        });
 
       } catch (err) {
         console.error("Auth / Cloud error:", err);
@@ -967,6 +975,141 @@ window.selectCelebrationType = function(type) {
   state.selectedCelebrationType = type;
   render();
 };
+function applyGlobalBackground(bg) {
+  if (!bg) return;
+  const root = document.documentElement;
+  if (bg.url) {
+    root.style.setProperty('--global-bg-image', `url('${bg.url}')`);
+  }
+  const ov = Number(bg.overlay);
+  if (!Number.isNaN(ov) && ov >= 0 && ov <= 1) {
+    root.style.setProperty('--bg-overlay-1', String(Math.min(0.9, ov)));
+    root.style.setProperty('--bg-overlay-2', String(Math.min(0.95, ov + 0.17)));
+  }
+
+  const seen = Number(localStorage.getItem('shift_night_bg_seen') || 0);
+  if (bg.updatedAt && bg.updatedAt !== seen) {
+    localStorage.setItem('shift_night_bg_seen', String(bg.updatedAt));
+    if (bg.active) {
+      state.currentTheme = 'winter';
+      localStorage.setItem('shift_night_theme', 'winter');
+      render();
+    }
+  }
+}
+
+window.previewGlobalBgFile = function(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 700 * 1024) {
+    alert('حجم الصورة أكبر من 700KB. الأفضل ترفعها على GitHub وتحط الرابط المباشر لها.');
+    input.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const urlInput = document.getElementById('globalBgUrlInput');
+    const prev = document.getElementById('globalBgPreview');
+    if (urlInput) urlInput.value = e.target.result;
+    if (prev) prev.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+window.updateGlobalBgPreview = function(val) {
+  const prev = document.getElementById('globalBgPreview');
+  if (prev && val) prev.src = val;
+};
+
+window.saveGlobalBackground = async function() {
+  if (!state.isAdminLoggedIn) return alert('متاح للمدير فقط.');
+  const url = (document.getElementById('globalBgUrlInput')?.value || '').trim();
+  const overlay = Number(document.getElementById('globalBgOverlayInput')?.value || 0.55);
+  if (!url) return alert('اكتب اسم أو رابط الصورة، أو ارفع صورة.');
+
+  const payload = {
+    url,
+    overlay: Math.max(0, Math.min(0.9, overlay)),
+    active: true,
+    updatedAt: Date.now()
+  };
+
+  state.globalBackground = payload;
+  applyGlobalBackground(payload);
+
+  if (!window.CloudDB?.db || !window.CloudDB?.auth?.currentUser) {
+    alert('تم التطبيق على جهازك فقط لعدم اتصال Firebase.');
+    render();
+    return;
+  }
+  try {
+    const { db, appId, doc, setDoc } = window.CloudDB;
+    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'global_background'), payload, { merge: true });
+    alert('تم حفظ الخلفية وتطبيقها على الجميع ✅');
+    render();
+  } catch (err) {
+    console.error(err);
+    alert('تعذر الحفظ السحابي للخلفية.');
+  }
+};
+
+window.stopGlobalBackground = async function() {
+  if (!state.isAdminLoggedIn) return alert('متاح للمدير فقط.');
+  const payload = { url: '', overlay: 0.55, active: false, updatedAt: Date.now() };
+  state.globalBackground = payload;
+  document.documentElement.style.removeProperty('--global-bg-image');
+  if (window.CloudDB?.db && window.CloudDB?.auth?.currentUser) {
+    try {
+      const { db, appId, doc, setDoc } = window.CloudDB;
+      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'global_background'), payload, { merge: true });
+      alert('تم إيقاف الخلفية عند الجميع.');
+    } catch (e) { alert('تعذر إيقاف الخلفية سحابيًا.'); }
+  }
+  render();
+};
+
+function renderGlobalBackgroundCard() {
+  const bg = state.globalBackground || {};
+  const currentUrl = bg.url || 'https://raw.githubusercontent.com/ehabe0649-hue/shift-night/main/winter-bg.gif';
+  return `
+    <div class="glass-card p-5 rounded-3xl border border-pink-400/30 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-black text-pink-300">🖼️ خلفية الموقع (تتطبق عند الجميع)</h3>
+        <button onclick="stopGlobalBackground()" class="bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl">إيقاف عند الجميع</button>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <div class="w-32 h-20 rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 shrink-0">
+          <img id="globalBgPreview" src="${currentUrl}" class="w-full h-full object-cover" onerror="this.style.display='none'" />
+        </div>
+
+        <div class="flex-1 w-full space-y-2">
+          <input id="globalBgUrlInput" type="text" value="${currentUrl}" oninput="updateGlobalBgPreview(this.value)"
+                 placeholder="اسم الصورة winter-bg.gif أو رابط مباشر" dir="ltr"
+                 class="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-xl p-2.5 text-xs font-mono outline-none" />
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="bg-slate-800 hover:bg-slate-700 text-pink-300 border border-slate-700 text-xs font-bold px-3 py-2 rounded-xl cursor-pointer">
+              📁 رفع صورة/GIF (أقل من 700KB)
+              <input type="file" accept="image/*" onchange="previewGlobalBgFile(this)" class="hidden" />
+            </label>
+            <span class="text-[11px] text-slate-400">لـ GIF كبير: ارفعه على GitHub وحط الرابط هنا</span>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-300 font-bold whitespace-nowrap">تعتيم الخلفية:</span>
+            <input id="globalBgOverlayInput" type="range" min="0.1" max="0.85" step="0.05" value="${Number(bg.overlay ?? 0.55)}" class="w-full accent-pink-500" />
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button onclick="saveGlobalBackground()" class="bg-pink-600 hover:bg-pink-500 text-white text-xs font-black px-4 py-2.5 rounded-xl">🚀 حفظ وتطبيق عند الجميع</button>
+            <button onclick="setTheme('winter')" class="bg-slate-800 text-pink-300 border border-slate-700 text-xs font-bold px-3 py-2.5 rounded-xl">معاينة الثيم عندي</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
     function render() {
       document.body.className = `theme-${state.currentTheme} min-h-screen custom-scrollbar`;
       const app = document.getElementById('app');
@@ -1323,6 +1466,7 @@ window.selectCelebrationType = function(type) {
 
             ${renderCelebrationSection()}
 
+            ${renderGlobalBackgroundCard()}
 
             <div class="glass-card p-6 rounded-3xl space-y-4">
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1640,10 +1784,11 @@ window.selectCelebrationType = function(type) {
     };
 
     window.onload = function() {
-      render();
-      checkCelebrationTime();
-      setInterval(checkCelebrationTime, 15000);
-    };
+  applyGlobalBackground(state.globalBackground);
+  render();
+  checkCelebrationTime();
+  setInterval(checkCelebrationTime, 15000);
+};
   </script>
 </body>
 </html>
