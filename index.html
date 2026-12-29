@@ -47,6 +47,24 @@
     body.theme-cyber { background: radial-gradient(circle at top right, #090d16, #030712 80%); color: #f1f5f9; }
     body.theme-espresso { background: radial-gradient(circle at top right, #1c130e, #0c0806 80%); color: #fef3c7; }
     body.theme-light { background: radial-gradient(circle at top right, #f8fafc, #e2e8f0 80%); color: #0f172a; }
+    body.theme-winter {
+    background-color: #020617;
+    background-image:
+      linear-gradient(rgba(15, 23, 42, 0.55), rgba(2, 6, 23, 0.72)),
+      url('winter-bg.gif'),
+      url('winter-bg.webp'),
+      url('winter-bg.png'),
+      url('winter-bg.jpg'),
+      url('winter-bg.jpeg'),
+      url('winter-bg.avif'),
+      url('winter-bg.bmp');
+    background-position: center top;
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    color: #f8fafc;
+}
+}     
     .glass-card { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.08); transition: all 0.3s ease; }
     body.theme-light .glass-card { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px); border: 1px solid rgba(0, 0, 0, 0.08); }
     .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -95,13 +113,6 @@
       #celebrationTotal { font-size:clamp(32px,10vw,48px); padding:14px 20px; margin-bottom:10px; }
       #celebrationBreakdown { margin-bottom:8px; }
     }
-
-    /* خلفية متحركة يحددها المدير */
-    body::before { content:""; position:fixed; inset:0; z-index:0; pointer-events:none; background-image:var(--shift-night-bg, none); background-size:cover; background-position:center; background-repeat:no-repeat; opacity:.34; }
-    /* قبعة بابا نويل على صور الموظفين */
-    .shift-employee-photo { position:relative !important; }
-    .shift-employee-photo::after { content:"🎅"; position:absolute; top:0; right:0; z-index:5; font-size:21px; line-height:1; transform:rotate(16deg); filter:drop-shadow(0 2px 3px rgba(0,0,0,.65)); pointer-events:none; }
-    .shift-background-preview { width:100%; max-width:260px; height:110px; object-fit:cover; border-radius:12px; border:1px solid #475569; background:#020617; }
 
     /* إشعار تحصيل مباشر يظهر لكل المستخدمين المتصلين */
     #moneyAnnouncement { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -150%); z-index: 10050; width: min(92vw, 440px); background: linear-gradient(135deg,#059669,#16a34a); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 18px; padding: 15px 20px; box-shadow: 0 18px 45px rgba(5,150,105,.35); display: flex; align-items: center; gap: 13px; opacity: 0; transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .35s ease; direction: rtl; }
@@ -517,27 +528,20 @@
       document.getElementById('celebrationSubtitle').textContent = 'إجمالي تحصيلات الفريق هذا الشهر:';
       document.getElementById('celebrationBreakdown')?.classList.add('hidden');
       document.getElementById('celebrationTotal').textContent = formatCurrency(monthlyTotal);
-      if (hero && hero.name !== "لا يوجد تحصيل") {
-        document.getElementById('celebrationHeroName').textContent = hero.name;
-        document.getElementById('celebrationHeroImg').src = getEmployeeImage(hero.name);
-      } else {
-        document.getElementById('celebrationHeroName').textContent = "Team";
-        document.getElementById('celebrationHeroImg').style.display = 'none';
-      }
-      
+     
       overlay.classList.add('show');
       playEventSong('month');
     }
 
     let state = {
       currentView: 'employee',
+      selectedCelebrationType: 'shift',
       isAdminLoggedIn: false,
       currentTheme: localStorage.getItem('shift_night_theme') || 'midnight',
       collections: JSON.parse(localStorage.getItem('shift_night_local_fallback')) || [],
       newsTicker: '',
       isTickerActive: false,
       tickerSpeed: 80,
-      celebrationBackground: localStorage.getItem('shift_night_background') || '',
       dateRangeFilter: 'all',
       specificDate: getTodayString(),
       specificMonth: getTodayString().slice(0, 7),
@@ -768,16 +772,6 @@
           }
         });
 
-        const backgroundDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'celebration_background');
-        onSnapshot(backgroundDocRef, (backgroundSnap) => {
-          if (backgroundSnap.exists()) {
-            const backgroundData = backgroundSnap.data();
-            state.celebrationBackground = backgroundData.url || '';
-            localStorage.setItem('shift_night_background', state.celebrationBackground);
-            applyCelebrationBackground(state.celebrationBackground);
-          }
-        });
-
         const tickerDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'news_ticker');
         onSnapshot(tickerDocRef, (docSnap) => {
           if (docSnap.exists()) {
@@ -828,52 +822,151 @@
         }
       }
     };
+function renderCelebrationSection() {
+  const cfg = state.celebrationAudio || {};
+  const activeType = state.selectedCelebrationType || 'shift';
 
-    function applyCelebrationBackground(url) {
-      const clean = String(url || '').trim();
-      state.celebrationBackground = clean;
-      if (clean) document.documentElement.style.setProperty('--shift-night-bg', `url("${clean.replace(/"/g, '%22')}")`);
-      else document.documentElement.style.setProperty('--shift-night-bg', 'none');
-    }
+  const tabs = [
+    { id: 'shift', label: '🌙 نهاية الوردية', key: 'shiftEnabled' },
+    { id: 'goal', label: '🎯 الهدف الجماعي', key: 'goalEnabled' },
+    { id: 'individual', label: '🏅 التحدي الفردي', key: 'individualEnabled' },
+    { id: 'daily', label: '🌟 الاحتفال اليومي', key: 'dailyEnabled' },
+    { id: 'month', label: '🎉 نهاية الشهر', key: 'monthEnabled' }
+  ];
 
-    window.saveCelebrationBackground = async function() {
-      const input = document.getElementById('celebrationBackgroundInput');
-      const url = (input?.value || '').trim();
-      if (url && !/^(https?:\/\/|backgrounds\/)[^\s]+\.gif(?:\?.*)?$/i.test(url)) {
-        alert('اكتب رابط GIF يبدأ بـ https:// أو مسار ملف مثل backgrounds/christmas.gif');
-        return;
-      }
-      applyCelebrationBackground(url);
-      localStorage.setItem('shift_night_background', url);
-      if (!window.CloudDB?.db || !window.CloudDB?.auth?.currentUser) {
-        alert('تم حفظ الخلفية على هذا الجهاز. للمزامنة مع كل الموظفين، تأكد من اتصال Firebase ثم اضغط حفظ مرة أخرى.');
-        return;
-      }
-      try {
-        const { db, appId, doc, setDoc } = window.CloudDB;
-        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'celebration_background'), { url, updatedAt: Date.now() }, { merge: true });
-        alert('تم حفظ الخلفية ومزامنتها مع أجهزة الفريق ✅');
-      } catch (e) { console.error(e); alert('تعذر مزامنة الخلفية. تأكد من الاتصال ثم حاول مرة أخرى.'); }
-    };
+  const songOptions = (selected) => CELEBRATION_SONGS.map(s =>
+    `<option value="${s.value}" ${selected === s.value ? 'selected' : ''}>${s.label}</option>`
+  ).join('');
 
-    window.clearCelebrationBackground = async function() {
-      applyCelebrationBackground('');
-      localStorage.removeItem('shift_night_background');
-      if (window.CloudDB?.db && window.CloudDB?.auth?.currentUser) {
-        try {
-          const { db, appId, doc, setDoc } = window.CloudDB;
-          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'celebration_background'), { url: '', updatedAt: Date.now() }, { merge: true });
-        } catch (e) { console.error(e); }
-      }
-      render();
-    };
+  return `
+    <div class="glass-card p-6 rounded-3xl border border-emerald-500/30 space-y-4">
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <h3 class="text-sm font-black text-emerald-400">🎵 مكتبة الأغاني والتحكم في الاحتفالات</h3>
+        <span class="text-[11px] text-slate-400">الإعدادات تُزامَن مع أجهزة الموظفين عبر Firebase</span>
+      </div>
+      <p class="text-xs text-slate-400">اختار نوع الاحتفال الأول، وهتظهر قائمته الخاصة بالأغنية والأهداف والأزرار.</p>
 
-    function decorateEmployeePhotos() {
-      document.querySelectorAll('img[src*="raw.githubusercontent.com/ehabe0649-hue/shift-night/main/"]').forEach(img => {
-        if (img.parentElement) img.parentElement.classList.add('shift-employee-photo');
-      });
-    }
+      <div class="flex flex-wrap gap-2">
+        ${tabs.map(t => {
+          const isActive = activeType === t.id;
+          const isEnabled = cfg[t.key];
+          return `<button onclick="selectCelebrationType('${t.id}')" class="px-4 py-2.5 rounded-xl text-xs font-black transition-all border ${isActive ? 'bg-emerald-600 text-white border-emerald-400 shadow-lg shadow-emerald-500/20' : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'}">
+            ${t.label}
+            <span class="mr-1 ${isEnabled ? 'text-emerald-300' : 'text-slate-500'}">${isEnabled ? '●' : '○'}</span>
+          </button>`;
+        }).join('')}
+      </div>
 
+      <!-- Shift -->
+      <div style="display:${activeType === 'shift' ? 'block' : 'none'}" class="bg-slate-900/60 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-slate-100 text-sm">🌙 احتفال نهاية الوردية (يدوي)</span>
+          <label class="flex items-center gap-2 text-xs text-emerald-300">
+            <input id="shiftAudioEnabled" type="checkbox" ${cfg.shiftEnabled ? 'checked' : ''} class="accent-emerald-500 w-4 h-4"> تشغيل
+          </label>
+        </div>
+        <select id="shiftSongSelect" class="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-xl p-3 text-xs">${songOptions(cfg.shiftSong)}</select>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="previewCelebrationSong('shift')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2 px-4 rounded-xl">▶ تجربة</button>
+          <button onclick="triggerShiftCelebration()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black px-4 py-2 rounded-xl">🌙 تشغيل الاحتفال الآن</button>
+          <button onclick="stopCelebrationForAll()" class="bg-rose-700 hover:bg-rose-600 text-white text-xs font-black px-4 py-2 rounded-xl">⛔ إيقاف عند الجميع</button>
+        </div>
+      </div>
+
+      <!-- Goal -->
+      <div style="display:${activeType === 'goal' ? 'block' : 'none'}" class="bg-slate-900/60 border border-emerald-500/30 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-slate-100 text-sm">🎯 الهدف الجماعي اليومي</span>
+          <label class="flex items-center gap-2 text-xs text-emerald-300">
+            <input id="goalAudioEnabled" type="checkbox" ${cfg.goalEnabled ? 'checked' : ''} class="accent-emerald-500 w-4 h-4"> تشغيل
+          </label>
+        </div>
+        <div>
+          <label class="block text-xs text-amber-300 mb-1 font-bold">هدف التحصيل الجماعي اليومي (جنيه)</label>
+          <input id="goalTargetInput" type="number" min="0" step="100" value="${Number(cfg.goalTarget) || 0}" placeholder="مثال: 50000" class="w-full bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm">
+        </div>
+        <select id="goalSongSelect" class="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-xl p-3 text-xs">${songOptions(cfg.goalSong)}</select>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="previewCelebrationSong('goal')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2 px-4 rounded-xl">▶ تجربة</button>
+          <button onclick="stopCelebrationForAll()" class="bg-rose-700 hover:bg-rose-600 text-white text-xs font-black px-4 py-2 rounded-xl">⛔ إيقاف عند الجميع</button>
+        </div>
+        <p class="text-xs text-slate-400">لما إجمالي تحصيل اليوم يوصل الهدف، الاحتفال بيظهر تلقائيًا مرة واحدة في اليوم.</p>
+      </div>
+
+      <!-- Individual -->
+      <div style="display:${activeType === 'individual' ? 'block' : 'none'}" class="bg-slate-900/60 border border-violet-500/30 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-slate-100 text-sm">🏅 التحدي الفردي اليومي</span>
+          <label class="flex items-center gap-2 text-xs text-emerald-300">
+            <input id="individualAudioEnabled" type="checkbox" ${cfg.individualEnabled ? 'checked' : ''} class="accent-emerald-500 w-4 h-4"> تشغيل
+          </label>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-violet-300 mb-1 font-bold">هدف كل موظف (جنيه)</label>
+            <input id="individualTargetInput" type="number" min="0" step="100" value="${Number(cfg.individualTarget) || 10000}" class="w-full bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs text-violet-300 mb-1 font-bold">طريقة الاحتفال</label>
+            <select id="individualModeSelect" class="w-full bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm">
+              <option value="auto" ${cfg.individualMode === 'auto' ? 'selected' : ''}>تلقائي لكل من يحقق الهدف</option>
+              <option value="manual" ${cfg.individualMode === 'manual' ? 'selected' : ''}>يدوي — المدير يختار الفائزين</option>
+            </select>
+          </div>
+        </div>
+        <select id="individualSongSelect" class="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-xl p-3 text-xs">${songOptions(cfg.individualSong)}</select>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="previewCelebrationSong('individual')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2 px-4 rounded-xl">▶ تجربة</button>
+          <button onclick="stopCelebrationForAll()" class="bg-rose-700 hover:bg-rose-600 text-white text-xs font-black px-4 py-2 rounded-xl">⛔ إيقاف عند الجميع</button>
+        </div>
+        <div class="border-t border-slate-700 pt-3">
+          <p class="text-sm font-bold text-slate-200 mb-2">الموظفون اللي حققوا الهدف اليوم:</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto">
+            ${getIndividualGoalWinners().length ? getIndividualGoalWinners().map(w => `<label class="flex items-center gap-2 rounded-xl bg-slate-800 p-3 text-sm"><input type="checkbox" class="individual-winner-check accent-violet-500" value="${w.name.replace(/"/g, '&quot;')}"><img src="${getEmployeeImage(w.name)}" class="w-10 h-10 rounded-full object-cover" onerror="this.style.display='none'"><span class="font-bold">${w.name}<small class="block text-emerald-300">${formatCurrency(w.total)} ج.م</small></span></label>`).join('') : '<p class="text-xs text-slate-400">لم يحقق أي موظف الهدف حتى الآن.</p>'}
+          </div>
+          <button onclick="runSelectedIndividualCelebration()" class="mt-3 bg-violet-600 hover:bg-violet-500 text-white text-xs font-black px-4 py-3 rounded-xl">🎉 احتفل بالمختارين</button>
+        </div>
+      </div>
+
+      <!-- Daily -->
+      <div style="display:${activeType === 'daily' ? 'block' : 'none'}" class="bg-slate-900/60 border border-sky-500/30 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-slate-100 text-sm">🌟 الاحتفال اليومي التلقائي</span>
+          <label class="flex items-center gap-2 text-xs text-emerald-300">
+            <input id="dailyAudioEnabled" type="checkbox" ${cfg.dailyEnabled ? 'checked' : ''} class="accent-emerald-500 w-4 h-4"> تشغيل
+          </label>
+        </div>
+        <select id="dailySongSelect" class="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-xl p-3 text-xs">${songOptions(cfg.dailySong)}</select>
+        <button onclick="previewCelebrationSong('daily')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2 px-4 rounded-xl">▶ تجربة</button>
+        <p class="text-xs text-slate-400">بيظهر تلقائيًا بعد 9:40 مساءً لو في تحصيلات في اليوم.</p>
+      </div>
+
+      <!-- Month -->
+      <div style="display:${activeType === 'month' ? 'block' : 'none'}" class="bg-slate-900/60 border border-pink-500/30 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-bold text-slate-100 text-sm">🎉 احتفال نهاية الشهر التلقائي</span>
+          <label class="flex items-center gap-2 text-xs text-emerald-300">
+            <input id="monthAudioEnabled" type="checkbox" ${cfg.monthEnabled ? 'checked' : ''} class="accent-emerald-500 w-4 h-4"> تشغيل
+          </label>
+        </div>
+        <select id="monthSongSelect" class="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-xl p-3 text-xs">${songOptions(cfg.monthSong)}</select>
+        <button onclick="previewCelebrationSong('month')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2 px-4 rounded-xl">▶ تجربة</button>
+        <p class="text-xs text-slate-400">بيظهر تلقائيًا آخر يوم في الشهر بعد 9:30 مساءً.</p>
+      </div>
+
+      <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-700">
+        <button onclick="saveCelebrationAudioSettings()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black px-5 py-3 rounded-xl">💾 حفظ إعدادات الأغاني</button>
+        <button onclick="stopCelebrationSong()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-4 py-3 rounded-xl">⏹ إيقاف الأغنية</button>
+      </div>
+      <p class="text-[11px] text-amber-300">ملاحظة: الأغاني محفوظة كملفات داخل الموقع؛ ارفع مجلد audio مع ملف index.html إلى GitHub حتى تعمل على كل الأجهزة.</p>
+    </div>
+  `;
+}
+
+window.selectCelebrationType = function(type) {
+  state.selectedCelebrationType = type;
+  render();
+};
     function render() {
       document.body.className = `theme-${state.currentTheme} min-h-screen custom-scrollbar`;
       const app = document.getElementById('app');
@@ -897,12 +990,12 @@
               </button>
               
               <div class="flex items-center bg-slate-900 border border-slate-800 rounded-2xl p-1 gap-1">
-                <button onclick="setTheme('midnight')" class="p-2 rounded-xl hover:bg-slate-800 text-amber-400 text-xs font-bold transition-all ${state.currentTheme === 'midnight' ? 'bg-slate-800 border border-amber-500/40' : ''}">🌙</button>
-                <button onclick="setTheme('cyber')" class="p-2 rounded-xl hover:bg-slate-800 text-purple-400 text-xs font-bold transition-all ${state.currentTheme === 'cyber' ? 'bg-slate-800 border border-purple-500/40' : ''}">🌌</button>
-                <button onclick="setTheme('espresso')" class="p-2 rounded-xl hover:bg-slate-800 text-amber-600 text-xs font-bold transition-all ${state.currentTheme === 'espresso' ? 'bg-slate-800 border border-amber-600/40' : ''}">☕</button>
-                <button onclick="setTheme('light')" class="p-2 rounded-xl hover:bg-slate-800 text-slate-300 text-xs font-bold transition-all ${state.currentTheme === 'light' ? 'bg-slate-800 border border-slate-400' : ''}">☀️</button>
-              </div>
-
+            <button onclick="setTheme('midnight')" class="p-2 rounded-xl hover:bg-slate-800 text-amber-400 text-xs font-bold transition-all ${state.currentTheme === 'midnight' ? 'bg-slate-800 border border-amber-500/40' : ''}">🌙</button>
+            <button onclick="setTheme('cyber')" class="p-2 rounded-xl hover:bg-slate-800 text-purple-400 text-xs font-bold transition-all ${state.currentTheme === 'cyber' ? 'bg-slate-800 border border-purple-500/40' : ''}">🌌</button>
+            <button onclick="setTheme('espresso')" class="p-2 rounded-xl hover:bg-slate-800 text-amber-600 text-xs font-bold transition-all ${state.currentTheme === 'espresso' ? 'bg-slate-800 border border-amber-600/40' : ''}">☕</button>
+            <button onclick="setTheme('light')" class="p-2 rounded-xl hover:bg-slate-800 text-slate-300 text-xs font-bold transition-all ${state.currentTheme === 'light' ? 'bg-slate-800 border border-slate-400' : ''}">☀️</button>
+            <button onclick="setTheme('winter')" class="p-2 rounded-xl hover:bg-slate-800 text-pink-400 text-xs font-bold transition-all ${state.currentTheme === 'winter' ? 'bg-slate-800 border border-pink-400/40' : ''}">🎄</button>
+             </div>
               ${state.currentView === 'employee' ? `
                 <button onclick="navigate('admin_login')" class="bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs px-4 py-2.5 rounded-2xl shadow-lg">
                   Admin Login 🔒
@@ -933,9 +1026,6 @@
           ${renderContent()}
         </main>
       `;
-      applyCelebrationBackground(state.celebrationBackground);
-      decorateEmployeePhotos();
-      setTimeout(decorateEmployeePhotos, 250);
 
       if (state.currentView === 'admin_dashboard' && state.isAdminLoggedIn) {
         initCharts();
@@ -1231,80 +1321,8 @@
               <p class="text-xs text-slate-400 mt-2">Note: The ticker appears on all pages and is visible to all employees.</p>
             </div>
 
-            <div class="glass-card p-6 rounded-3xl border border-cyan-500/30 space-y-3">
-              <h3 class="text-sm font-black text-cyan-300">🖼️ إدارة الخلفيات المتحركة GIF</h3>
-              <p class="text-xs text-slate-400">ارفع ملف GIF داخل مجلد backgrounds في GitHub، ثم اكتب مساره هنا. مثال: backgrounds/christmas.gif أو رابط GIF مباشر.</p>
-              <input id="celebrationBackgroundInput" type="text" value="${state.celebrationBackground.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" placeholder="backgrounds/christmas.gif" class="w-full bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm" />
-              ${state.celebrationBackground ? `<img class="shift-background-preview" src="${state.celebrationBackground}" alt="معاينة الخلفية" onerror="this.style.display='none'">` : '<p class="text-xs text-slate-500">لا توجد خلفية مخصصة حاليًا.</p>'}
-              <div class="flex flex-wrap gap-2">
-                <button onclick="saveCelebrationBackground()" class="bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black px-5 py-3 rounded-xl">💾 حفظ وتطبيق الخلفية للجميع</button>
-                <button onclick="clearCelebrationBackground()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-4 py-3 rounded-xl">إزالة الخلفية</button>
-              </div>
-              <p class="text-[11px] text-cyan-200">قبعة بابا نويل ستظهر تلقائيًا فوق صور الموظفين عند عرضها في البرنامج.</p>
-            </div>
+            ${renderCelebrationSection()}
 
-            <div class="glass-card p-6 rounded-3xl border border-emerald-500/30 space-y-4">
-              <div class="flex flex-wrap justify-between items-center gap-2">
-                <h3 class="text-sm font-black text-emerald-400">🎵 مكتبة الأغاني والتحكم في الاحتفالات</h3>
-                <span class="text-[11px] text-slate-400">الإعدادات تُزامَن مع أجهزة الموظفين عبر Firebase</span>
-              </div>
-              <p class="text-xs text-slate-400">اختار أغنية لكل مناسبة، جرّبها قبل الحفظ، وحدد إذا كانت مفعّلة أم لا.</p>
-              <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                ${[
-                  {key:'shift', title:'احتفال نهاية الوردية (يدوي)', enabled:'shiftEnabled', song:'shiftSong'},
-                  {key:'goal', title:'تحقيق الهدف الجماعي', enabled:'goalEnabled', song:'goalSong'}
-                ].map(item => `
-                  <div class="bg-slate-900/60 border border-slate-700 rounded-2xl p-4 space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-bold text-slate-100 text-sm">${item.title}</span>
-                      <label class="flex items-center gap-2 text-xs text-emerald-300">
-                        <input id="${item.key}AudioEnabled" type="checkbox" ${state.celebrationAudio[item.enabled] ? 'checked' : ''} class="accent-emerald-500 w-4 h-4">
-                        تشغيل
-                      </label>
-                    </div>
-                    <select id="${item.key}SongSelect" class="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-xl p-3 text-xs">
-                      ${CELEBRATION_SONGS.map(song => `<option value="${song.value}" ${state.celebrationAudio[item.song] === song.value ? 'selected' : ''}>${song.label}</option>`).join('')}
-                    </select>
-                    <button onclick="previewCelebrationSong('${item.key}')" class="w-full bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2.5 rounded-xl">▶ تجربة الأغنية</button>
-                  </div>
-                `).join('')}
-              </div>
-              <div class="bg-slate-900/60 border border-amber-500/30 rounded-2xl p-4 space-y-2">
-                <label for="goalTargetInput" class="block text-sm font-bold text-amber-300">🎯 هدف التحصيل الجماعي اليومي (جنيه)</label>
-                <input id="goalTargetInput" type="number" min="0" step="100" value="${Number(state.celebrationAudio.goalTarget) || 0}" placeholder="مثال: 50000" class="w-full sm:w-80 bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm" />
-                <p class="text-xs text-slate-400">عند وصول إجمالي تحصيل اليوم للهدف، يظهر الاحتفال تلقائيًا مرة واحدة في اليوم إذا كان مفعّلًا.</p>
-              </div>
-              <div class="bg-slate-900/60 border border-violet-500/30 rounded-2xl p-4 space-y-3">
-                <h4 class="font-black text-violet-300">🏅 التحدي الفردي اليومي</h4>
-                <label class="flex items-center gap-2 text-sm text-slate-200"><input id="individualAudioEnabled" type="checkbox" ${state.celebrationAudio.individualEnabled ? 'checked' : ''} class="accent-violet-500"> تفعيل التحدي الفردي</label>
-                <label class="block text-xs text-slate-300">قيمة الهدف لكل موظف (جنيه)</label>
-                <input id="individualTargetInput" type="number" min="0" step="100" value="${Number(state.celebrationAudio.individualTarget) || 10000}" class="w-full sm:w-80 bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm">
-                <label class="block text-xs text-slate-300">طريقة الاحتفال</label>
-                <select id="individualModeSelect" class="w-full sm:w-80 bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm">
-                  <option value="auto" ${state.celebrationAudio.individualMode === 'auto' ? 'selected' : ''}>تلقائي لكل من يحقق الهدف</option>
-                  <option value="manual" ${state.celebrationAudio.individualMode === 'manual' ? 'selected' : ''}>يدوي — المدير يختار الفائزين</option>
-                </select>
-                <label class="block text-xs text-slate-300">أغنية التحدي الفردي</label>
-                <select id="individualSongSelect" class="w-full sm:w-80 bg-slate-950 border border-slate-700 text-white rounded-xl p-3 text-sm">
-                  ${CELEBRATION_SONGS.map(song => `<option value="${song.value}" ${state.celebrationAudio.individualSong === song.value ? 'selected' : ''}>${song.label}</option>`).join('')}
-                </select>
-                <button onclick="previewCelebrationSong('individual')" class="bg-slate-700 text-white text-xs font-bold py-2 px-4 rounded-xl">▶ تجربة أغنية التحدي</button>
-                <div class="border-t border-slate-700 pt-3">
-                  <p class="text-sm font-bold text-slate-200 mb-2">الموظفون الذين حققوا الهدف اليوم:</p>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto">
-                    ${getIndividualGoalWinners().length ? getIndividualGoalWinners().map(w => `<label class="flex items-center gap-2 rounded-xl bg-slate-800 p-3 text-sm"><input type="checkbox" class="individual-winner-check accent-violet-500" value="${w.name.replace(/"/g, '&quot;')}"><img src="${getEmployeeImage(w.name)}" class="w-10 h-10 rounded-full object-cover" onerror="this.style.display='none'"><span class="font-bold">${w.name}<small class="block text-emerald-300">${formatCurrency(w.total)} ج.م</small></span></label>`).join('') : '<p class="text-xs text-slate-400">لم يحقق أي موظف الهدف حتى الآن.</p>'}
-                  </div>
-                  <button onclick="runSelectedIndividualCelebration()" class="mt-3 bg-violet-600 hover:bg-violet-500 text-white text-xs font-black px-4 py-3 rounded-xl">🎉 احتفل بالمختارين</button>
-                </div>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button onclick="saveCelebrationAudioSettings()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black px-5 py-3 rounded-xl">💾 حفظ إعدادات الأغاني</button>
-                <button onclick="stopCelebrationSong()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-4 py-3 rounded-xl">⏹ إيقاف الأغنية</button>
-                <button onclick="triggerShiftCelebration()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black px-4 py-3 rounded-xl">🌙 تشغيل احتفال نهاية الوردية الآن</button>
-                <button onclick="stopCelebrationForAll()" class="bg-rose-700 hover:bg-rose-600 text-white text-xs font-black px-4 py-3 rounded-xl">⛔ إيقاف الاحتفال عند الجميع</button>
-              </div>
-              <p class="text-[11px] text-amber-300">ملاحظة: الأغاني محفوظة كملفات داخل الموقع؛ ارفع مجلد audio مع ملف index.html إلى GitHub حتى تعمل على كل الأجهزة.</p>
-            </div>
 
             <div class="glass-card p-6 rounded-3xl space-y-4">
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1622,7 +1640,6 @@
     };
 
     window.onload = function() {
-      applyCelebrationBackground(state.celebrationBackground);
       render();
       checkCelebrationTime();
       setInterval(checkCelebrationTime, 15000);
