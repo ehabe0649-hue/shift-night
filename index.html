@@ -661,7 +661,7 @@ function getSantaHatHTML() {
       updatedAt: 0
 },
       isAdminLoggedIn: false,
-      currentTheme: localStorage.getItem('shift_night_theme') || 'midnight',
+      currentTheme: localStorage.getItem('shift_night_theme') || 'winter',
       collections: JSON.parse(localStorage.getItem('shift_night_local_fallback')) || [],
       newsTicker: '',
       isTickerActive: false,
@@ -933,7 +933,22 @@ function getSantaHatHTML() {
     };
 
     function saveCollectionsLocally() { localStorage.setItem('shift_night_local_fallback', JSON.stringify(state.collections)); }
-    function setTheme(themeName) { state.currentTheme = themeName; localStorage.setItem('shift_night_theme', themeName); render(); }
+    // الخلفية الافتراضية مشتركة، لكن اختيار كل موظف يظل خاصًا بجهازه.
+    function applyPersonalBackgroundChoice() {
+      const useChristmasVideo = state.currentTheme === 'winter';
+      document.body.classList.toggle('christmas-video-mode', useChristmasVideo);
+      const video = document.getElementById('christmasBackgroundVideo');
+      if (video) {
+        video.style.display = useChristmasVideo ? 'block' : 'none';
+        if (useChristmasVideo) {
+          const playAttempt = video.play();
+          if (playAttempt && typeof playAttempt.catch === 'function') playAttempt.catch(() => {});
+        } else {
+          video.pause();
+        }
+      }
+    }
+    function setTheme(themeName) { state.currentTheme = themeName; localStorage.setItem('shift_night_theme', themeName); render(); applyPersonalBackgroundChoice(); }
 
     window.updateNewsTicker = async function(text, active, speed) {
       if (!window.CloudDB) return;
@@ -1120,9 +1135,10 @@ function applyGlobalBackground(bg) {
   const seen = Number(localStorage.getItem('shift_night_bg_seen') || 0);
   if (bg.updatedAt && bg.updatedAt !== seen) {
     localStorage.setItem('shift_night_bg_seen', String(bg.updatedAt));
-    if (bg.active) {
+    // التحديث العام يظل افتراضيًا فقط؛ لا يغيّر اختيار الموظف الشخصي.
+    if (!localStorage.getItem('shift_night_theme') && bg.active) {
       state.currentTheme = 'winter';
-      localStorage.setItem('shift_night_theme', 'winter');
+      applyPersonalBackgroundChoice();
       render();
     }
   }
@@ -1925,6 +1941,7 @@ function renderGlobalBackgroundCard() {
     window.onload = function() {
   applyGlobalBackground(state.globalBackground);
   render();
+  applyPersonalBackgroundChoice();
   checkCelebrationTime();
   setInterval(checkCelebrationTime, 15000);
 };
