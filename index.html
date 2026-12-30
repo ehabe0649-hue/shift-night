@@ -122,8 +122,13 @@
     body.christmas-video-mode { background:transparent !important; background-image:none !important; }
     body.christmas-video-mode::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; background:linear-gradient(135deg,rgba(3,10,28,.70),rgba(9,20,42,.56)); }
     #app { position:relative; z-index:1; }
-    .santa-cap { position:absolute; z-index:30; pointer-events:none; width:clamp(35px,4.4vw,52px); height:auto; top:-13px; left:50%; transform:translateX(-50%) rotate(-10deg); filter:drop-shadow(0 3px 4px rgba(0,0,0,.55)); }
+    .santa-cap { position:absolute; z-index:35; pointer-events:none; width:clamp(27px,3.1vw,39px); height:auto; top:-7px; left:7%; transform:rotate(-28deg); transform-origin:70% 80%; filter:drop-shadow(0 3px 4px rgba(0,0,0,.65)); }
     .santa-cap svg { display:block; width:100%; height:auto; }
+    /* إطار كريسماس يلتف حول محيط الصورة الدائرية فقط */
+    .christmas-avatar-frame { position:relative; display:inline-flex; isolation:isolate; border-radius:50%; }
+    .christmas-avatar-frame::before { content:''; position:absolute; inset:-6px; border-radius:50%; border:3px solid transparent; background:conic-gradient(from 20deg,#dc2626 0 18%,#fbbf24 18% 34%,#16a34a 34% 52%,#f8fafc 52% 66%,#dc2626 66% 82%,#fbbf24 82% 100%) border-box; -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; pointer-events:none; z-index:4; filter:drop-shadow(0 0 5px rgba(251,191,36,.55)); }
+    .christmas-avatar-frame::after { content:'✦  •  ✦'; position:absolute; z-index:5; top:-10px; right:7%; color:#fcd34d; font-size:10px; letter-spacing:2px; text-shadow:0 1px 5px #000; pointer-events:none; }
+    .christmas-greeting { display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border:1px solid rgba(252,211,77,.55); border-radius:999px; color:#fde68a; background:linear-gradient(110deg,rgba(153,27,27,.88),rgba(6,95,70,.88)); box-shadow:0 0 18px rgba(234,179,8,.2); font-size:10px; font-weight:900; letter-spacing:.7px; }
     .employee-accent-ring { border-color:var(--employee-accent,#fbbf24) !important; box-shadow:0 0 0 3px color-mix(in srgb,var(--employee-accent,#fbbf24) 22%,transparent),0 0 22px color-mix(in srgb,var(--employee-accent,#fbbf24) 30%,transparent) !important; }
     .employee-accent-name { border:1px solid var(--employee-accent,#fbbf24) !important; }
 
@@ -1371,10 +1376,12 @@ function renderGlobalBackgroundCard() {
   <div class="glass-card rounded-3xl p-5 flex flex-col items-center justify-center border border-amber-500/30 min-h-[190px]">
     <p class="text-amber-400 font-black text-sm mb-4">${label}</p>
     <div class="relative">
+      <div class="christmas-avatar-frame">
       <div class="employee-accent-ring w-28 h-28 sm:w-36 sm:h-36 rounded-full border-4 border-amber-500 overflow-hidden bg-slate-800 shadow-[0_0_24px_rgba(245,158,11,0.25)] flex items-center justify-center" style="--employee-accent:${person ? getEmployeeAccent(person.name) : "#fbbf24"}">
         ${person ? `<img src="${getEmployeeImage(person.name)}" alt="${label}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\\'text-5xl\\'>🏆</span>'" />` : `<span class="text-5xl">🏆</span>`}
       </div>
       ${person ? getSantaHatHTML() : ''}
+      </div>
     </div>
     <span class="mt-3 text-2xl">${medal}</span>
   </div>`;
@@ -1407,12 +1414,15 @@ function renderGlobalBackgroundCard() {
       const dailySection = `
         <div class="mb-8 relative overflow-hidden glass-card rounded-3xl p-6 sm:p-8 border-2 border-amber-500/50 shadow-[0_0_40px_rgba(245,158,11,0.2)] bg-gradient-to-br from-slate-900 via-slate-900 to-amber-900/20">
           <div class="absolute top-0 right-0 bg-amber-500 text-slate-950 font-black text-xs px-4 py-1.5 rounded-bl-2xl shadow-lg z-10">FIRST COLLECTION OF THE DAY</div>
+          <div class="absolute top-10 right-4 z-10"><span class="christmas-greeting">🎄 MERRY CHRISTMAS ✨</span></div>
           <div class="flex flex-col sm:flex-row items-center gap-6 relative z-0">
             <div class="relative shrink-0">
+  <div class="christmas-avatar-frame">
   <div class="employee-accent-ring w-28 h-28 sm:w-32 sm:h-32 rounded-full border-4 border-amber-500 shadow-[0_0_20px_rgba(245,158,11,0.5)] overflow-hidden bg-slate-800 flex items-center justify-center" style="--employee-accent:${getEmployeeAccent(dailyHero.name)}">
     <img src="${getEmployeeImage(dailyHero.name)}" alt="${dailyHero.name}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\'text-4xl\'>👤</span>'" />
   </div>
   ${getSantaHatHTML()}
+  </div>
   <div class="absolute -bottom-2 -right-2 bg-amber-500 text-slate-950 font-black text-xl w-10 h-10 rounded-full flex items-center justify-center border-4 border-slate-900 shadow-lg">1</div>
 </div>
             <div class="text-center sm:text-right flex-1">
