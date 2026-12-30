@@ -130,18 +130,18 @@
     /* ثابتة حول الصورة: لا دوران للإطار، اللمبات فقط تتوهج بالتتابع */
     .christmas-avatar-frame::before { content:''; position:absolute; inset:-7px; z-index:2; border-radius:50%; pointer-events:none;
       border:3px solid transparent;
-      background:linear-gradient(135deg,#ff4fa3,#ffd400,#168bff,#9b5cff,#7dd3fc,#a1a1aa,#171717) border-box;
+      background:linear-gradient(135deg,#ff1493 0%,#ffea00 16%,#00a2ff 32%,#a000ff 48%,#00e5ff 64%,#c8cdd6 80%,#252936 100%) border-box;
       -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);
       -webkit-mask-composite:xor; mask-composite:exclude;
-      opacity:.95; filter:drop-shadow(0 0 5px rgba(255,255,255,.38)) drop-shadow(0 0 10px rgba(255,79,163,.3)); }
-    .christmas-avatar-frame .christmas-bulb { position:absolute; z-index:5; width:9px; height:9px; border-radius:50%;
-      transform:translate(-50%,-50%); pointer-events:none; opacity:.18; background:var(--bulb-color);
-      box-shadow:0 0 2px var(--bulb-color); animation:christmasBulbGlow 7.2s ease-in-out infinite;
+      opacity:1; filter:drop-shadow(0 0 7px rgba(255,255,255,.85)) drop-shadow(0 0 14px rgba(0,180,255,.7)) drop-shadow(0 0 20px rgba(255,20,147,.55)); }
+    .christmas-avatar-frame .christmas-bulb { position:absolute; z-index:5; width:11px; height:11px; border-radius:50%; border:1px solid rgba(255,255,255,.9);
+      transform:translate(-50%,-50%); pointer-events:none; opacity:.48; background:var(--bulb-color);
+      box-shadow:0 0 5px 1px var(--bulb-color), inset 0 0 3px rgba(255,255,255,.9); animation:christmasBulbGlow 11.76s ease-in-out infinite;
       animation-delay:var(--bulb-delay); }
     @keyframes christmasBulbGlow {
-      0%,13%,100% { opacity:.18; filter:brightness(.65); box-shadow:0 0 2px var(--bulb-color); transform:translate(-50%,-50%) scale(.82); }
-      22%,48% { opacity:1; filter:brightness(1.8); box-shadow:0 0 5px 2px var(--bulb-color),0 0 13px 5px var(--bulb-color),0 0 22px 7px color-mix(in srgb,var(--bulb-color) 55%,transparent); transform:translate(-50%,-50%) scale(1.22); }
-      62%,82% { opacity:.38; filter:brightness(1.05); box-shadow:0 0 4px 1px var(--bulb-color),0 0 8px 2px var(--bulb-color); transform:translate(-50%,-50%) scale(.96); }
+      0%,18%,100% { opacity:.48; filter:brightness(1.05) saturate(1.4); box-shadow:0 0 5px 1px var(--bulb-color),inset 0 0 3px #fff; transform:translate(-50%,-50%) scale(.9); }
+      28%,52% { opacity:1; filter:brightness(2.35) saturate(1.8); box-shadow:0 0 7px 3px #fff,0 0 15px 6px var(--bulb-color),0 0 28px 11px var(--bulb-color),0 0 42px 15px color-mix(in srgb,var(--bulb-color) 62%,transparent); transform:translate(-50%,-50%) scale(1.32); }
+      68%,84% { opacity:.72; filter:brightness(1.5) saturate(1.6); box-shadow:0 0 6px 2px var(--bulb-color),0 0 15px 5px var(--bulb-color); transform:translate(-50%,-50%) scale(1.04); }
     }
     .christmas-avatar-frame::after { content:'✦'; position:absolute; z-index:6; top:-11px; right:8%; color:#ff4fa3; font-size:13px; text-shadow:0 0 5px #ff4fa3,0 0 12px rgba(125,211,252,.95); pointer-events:none; animation:christmasSparkle 3.6s ease-in-out infinite; }
     @keyframes christmasSparkle { 0%,100% { opacity:.45; transform:scale(.9); } 50% { opacity:1; transform:scale(1.16); } }
@@ -1919,7 +1919,7 @@ function renderGlobalBackgroundCard() {
 
 <script id="christmasStaticBulbsScript">
 (function(){
-  const colors=['#ff2f9b','#ffd400','#168bff','#9b5cff','#63d8ff','#a1a1aa','#242424'];
+  const colors=['#ff1493','#ffea00','#009dff','#a000ff','#00e5ff','#d5dbe5','#252936'];
   function decorate(root){
     const frames=[];
     if(root && root.matches && root.matches('.christmas-avatar-frame')) frames.push(root);
@@ -1933,7 +1933,7 @@ function renderGlobalBackgroundCard() {
         const a=(Math.PI*2*i/count)-(Math.PI/2);
         bulb.style.left=(50+Math.cos(a)*58)+'%'; bulb.style.top=(50+Math.sin(a)*58)+'%';
         bulb.style.setProperty('--bulb-color',colors[i%colors.length]);
-        bulb.style.setProperty('--bulb-delay',(-i*0.24)+'s');
+        bulb.style.setProperty('--bulb-delay',(-i*0.42)+'s');
         frame.appendChild(bulb);
       }
     });
