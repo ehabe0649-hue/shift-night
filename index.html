@@ -664,7 +664,11 @@ function getSantaHatHTML() {
       currentTheme: localStorage.getItem('shift_night_theme') || 'winter',
       collections: JSON.parse(localStorage.getItem('shift_night_local_fallback')) || [],
       followups: [],
+      followupsLoaded: false,
       followupSuccessMsg: '',
+      followupSearchQuery: '',
+      followupEmployeeFilter: 'all',
+      selectedFollowupIds: [],
       newsTicker: '',
       isTickerActive: false,
       tickerSpeed: 80,
@@ -875,6 +879,7 @@ function getSantaHatHTML() {
         const followupsRef = collection(db, 'artifacts', appId, 'public', 'data', 'followups');
         onSnapshot(followupsRef, (snapshot) => {
           state.followups = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+          state.followupsLoaded = true;
           render();
         }, (error) => console.error('Firestore followups listener error:', error));
 
@@ -1559,8 +1564,22 @@ function renderGlobalBackgroundCard() {
       }
 
       if (state.currentView === 'followup') {
+        if (state.isAdminLoggedIn && state.followupsLoaded) cleanupOldFollowupsMonthly();
         const monthKey = getTodayString().slice(0, 7);
-        const rows = state.followups.filter(x => x.monthKey === monthKey).sort((a,b) => (a.createdAt || 0) - (b.createdAt || 0));
+        const queryText = String(state.followupSearchQuery || '').trim().toLocaleLowerCase('ar');
+        const employeeFilter = state.followupEmployeeFilter || 'all';
+        const allRows = state.followups
+          .filter(x => x.monthKey === monthKey)
+          .sort((a,b) => (a.createdAt || 0) - (b.createdAt || 0));
+        const rows = allRows.filter(r => {
+          if (employeeFilter !== 'all' && r.employeeName !== employeeFilter) return false;
+          if (!queryText) return true;
+          const haystack = [r.accountNumber, r.clientName, r.invoiceLine, r.amount, r.phone, r.employeeName, r.employeeNotes, r.managerComment]
+            .map(v => String(v ?? '').toLocaleLowerCase('ar')).join(' ');
+          return haystack.includes(queryText);
+        });
+        const selectedVisibleCount = rows.filter(r => state.selectedFollowupIds.includes(r.id)).length;
+        const allVisibleSelected = rows.length > 0 && selectedVisibleCount === rows.length;
         return `
           <div class="max-w-6xl mx-auto space-y-6">
             <section class="glass-card rounded-3xl p-6 sm:p-8 border border-emerald-500/20">
@@ -1577,8 +1596,17 @@ function renderGlobalBackgroundCard() {
                 <button type="submit" class="sm:col-span-2 lg:col-span-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 p-3 font-black text-slate-950">إضافة للمتابعة ➕</button>
               </form>
             </section>
-            <section class="space-y-4"><div class="flex items-center justify-between gap-3"><h3 class="text-xl font-black text-slate-100">عملاء الشهر الحالي</h3><span class="text-xs text-slate-400">${rows.length} عميل — ترتيب الإضافة</span></div>
-              ${rows.length ? rows.map((r,i) => `<article class="glass-card rounded-2xl border border-slate-700 p-5"><div class="flex flex-wrap justify-between gap-2 mb-3"><strong class="text-emerald-300">#${i+1} — ${escapeHtml(r.clientName || '')}</strong><span class="text-xs text-slate-400">${new Date(r.createdAt || 0).toLocaleString('ar-EG')}</span></div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-sm text-slate-200"><div>رقم الأكونت: <b>${escapeHtml(r.accountNumber || '')}</b></div><div>رقم الخط: <b>${escapeHtml(r.invoiceLine || '')}</b></div><div>المبلغ: <b>${formatCurrency(Number(r.amount) || 0)} ج.م</b></div><div>رقم التواصل: <b>${escapeHtml(r.phone || '')}</b></div><div>الموظف: <b>${escapeHtml(r.employeeName || '')}</b></div><div>ملاحظات الموظف: <b>${escapeHtml(r.employeeNotes || '—')}</b></div></div><div class="mt-4 rounded-xl bg-slate-950/70 p-3"><div class="text-xs font-black text-amber-300 mb-2">ملاحظات المدير</div>${state.isAdminLoggedIn ? `<textarea id="fuComment-${r.id}" rows="2" class="w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-sm text-white" placeholder="اكتب نتيجة المكالمة أو تعليق المدير...">${escapeHtml(r.managerComment || '')}</textarea><button onclick="saveFollowupComment('${r.id}')" class="mt-2 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950">حفظ تعليق المدير</button>` : `<p class="text-sm text-slate-300 whitespace-pre-wrap">${escapeHtml(r.managerComment || 'لم يضف المدير تعليقًا بعد.')}</p>`}</div></article>`).join('') : `<div class="glass-card rounded-2xl p-8 text-center text-slate-400">لا توجد عملاء مضافون للمتابعة هذا الشهر.</div>`}
+            <section class="space-y-4">
+              <div class="glass-card rounded-2xl border border-slate-700 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-xl font-black text-slate-100">عملاء الشهر الحالي</h3><span class="text-xs text-slate-400">${rows.length} نتيجة من ${allRows.length} إفادة — الأقدم أولًا</span></div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <input id="followupSearchInput" value="${escapeHtml(state.followupSearchQuery || '')}" onkeydown="if(event.key==='Enter'){event.preventDefault();changeFollowupSearch(document.getElementById('followupSearchInput').value)}" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100" placeholder="ابحث بالأكونت أو الاسم أو الخط أو المبلغ أو أي بيان...">
+                  <select onchange="changeFollowupEmployeeFilter(this.value)" class="w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100"><option value="all" ${employeeFilter === 'all' ? 'selected' : ''}>كل الموظفين — أو إفاداتي بالاسم</option>${INITIAL_EMPLOYEES.map(n => `<option value="${escapeHtml(n)}" ${employeeFilter === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select>
+                  <button onclick="changeFollowupSearch(document.getElementById('followupSearchInput').value)" class="rounded-xl bg-sky-600 hover:bg-sky-500 p-3 font-black text-white">🔎 بحث</button>
+                </div>
+                ${state.isAdminLoggedIn ? `<div class="flex flex-wrap items-center gap-2 border-t border-slate-700 pt-3"><label class="flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" ${allVisibleSelected ? 'checked' : ''} onchange="toggleAllVisibleFollowups(this.checked)" class="w-4 h-4 accent-emerald-500"> تحديد كل النتائج الظاهرة</label><span class="text-xs text-amber-300">تم تحديد ${selectedVisibleCount} من ${rows.length}</span><button onclick="deleteSelectedFollowups()" class="rounded-lg bg-red-700 hover:bg-red-600 px-4 py-2 text-xs font-black text-white">حذف المحدد (${selectedVisibleCount})</button><button onclick="deleteAllVisibleFollowups()" class="rounded-lg bg-red-950 border border-red-700 px-4 py-2 text-xs font-black text-red-200">حذف كل نتائج الفلتر</button></div>` : ''}
+              </div>
+              ${rows.length ? rows.map((r,i) => `<article class="glass-card rounded-2xl border border-slate-700 p-5"><div class="flex flex-wrap justify-between items-center gap-2 mb-3">${state.isAdminLoggedIn ? `<label class="flex items-center gap-2"><input type="checkbox" ${state.selectedFollowupIds.includes(r.id) ? 'checked' : ''} onchange="toggleFollowupSelection('${r.id}',this.checked)" class="w-4 h-4 accent-emerald-500"><strong class="text-emerald-300">#${i+1} — ${escapeHtml(r.clientName || '')}</strong></label>` : `<strong class="text-emerald-300">#${i+1} — ${escapeHtml(r.clientName || '')}</strong>`}<div class="flex items-center gap-3"><span class="text-xs text-slate-400">${new Date(r.createdAt || 0).toLocaleString('ar-EG')}</span>${state.isAdminLoggedIn ? `<button onclick="deleteOneFollowup('${r.id}')" class="rounded-lg bg-red-900/80 border border-red-700 px-3 py-1.5 text-xs font-bold text-red-200">حذف 🗑️</button>` : ''}</div></div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-sm text-slate-200"><div>رقم الأكونت: <b>${escapeHtml(r.accountNumber || '')}</b></div><div>رقم الخط: <b>${escapeHtml(r.invoiceLine || '')}</b></div><div>المبلغ: <b>${formatCurrency(Number(r.amount) || 0)} ج.م</b></div><div>رقم التواصل: <b>${escapeHtml(r.phone || '')}</b></div><div>الموظف: <b>${escapeHtml(r.employeeName || '')}</b></div><div>ملاحظات الموظف: <b>${escapeHtml(r.employeeNotes || '—')}</b></div></div><div class="mt-4 rounded-xl bg-slate-950/70 p-3"><div class="text-xs font-black text-amber-300 mb-2">ملاحظات المدير</div>${state.isAdminLoggedIn ? `<textarea id="fuComment-${r.id}" rows="2" class="w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-sm text-white" placeholder="اكتب نتيجة المكالمة أو تعليق المدير...">${escapeHtml(r.managerComment || '')}</textarea><button onclick="saveFollowupComment('${r.id}')" class="mt-2 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950">حفظ تعليق المدير</button>` : `<p class="text-sm text-slate-300 whitespace-pre-wrap">${escapeHtml(r.managerComment || 'لم يضف المدير تعليقًا بعد.')}</p>`}</div></article>`).join('') : `<div class="glass-card rounded-2xl p-8 text-center text-slate-400">لا توجد نتائج مطابقة للبحث أو الفلتر في إفادات الشهر الحالي.</div>`}
             </section>
           </div>`;
       }
@@ -1902,6 +1930,105 @@ function renderGlobalBackgroundCard() {
 
     function escapeHtml(value) {
       return String(value ?? '').replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    let followupCleanupRunning = false;
+    async function cleanupOldFollowupsMonthly() {
+      const monthKey = getTodayString().slice(0, 7);
+      const marker = 'shift_night_followups_cleaned_' + monthKey;
+      if (followupCleanupRunning || localStorage.getItem(marker) === '1') return;
+      if (!window.CloudDB?.db || !window.CloudDB?.auth?.currentUser) return;
+      const oldRows = state.followups.filter(r => {
+        const recordMonth = r.monthKey || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 7) : '');
+        return recordMonth && recordMonth < monthKey;
+      });
+      followupCleanupRunning = true;
+      try {
+        const { db, appId, doc, deleteDoc } = window.CloudDB;
+        for (let i = 0; i < oldRows.length; i += 200) {
+          await Promise.all(oldRows.slice(i, i + 200).map(r => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'followups', r.id))));
+        }
+        localStorage.setItem(marker, '1');
+      } catch (err) {
+        console.error('Monthly followup cleanup failed:', err);
+      } finally {
+        followupCleanupRunning = false;
+      }
+    }
+
+    window.changeFollowupSearch = function(value) {
+      state.followupSearchQuery = String(value || '');
+      state.selectedFollowupIds = [];
+      render();
+    };
+
+    window.changeFollowupEmployeeFilter = function(value) {
+      state.followupEmployeeFilter = value || 'all';
+      state.selectedFollowupIds = [];
+      render();
+    };
+
+    window.toggleFollowupSelection = function(id, checked) {
+      if (!state.isAdminLoggedIn) return;
+      if (checked && !state.selectedFollowupIds.includes(id)) state.selectedFollowupIds.push(id);
+      if (!checked) state.selectedFollowupIds = state.selectedFollowupIds.filter(x => x !== id);
+      render();
+    };
+
+    window.toggleAllVisibleFollowups = function(checked) {
+      if (!state.isAdminLoggedIn) return;
+      const monthKey = getTodayString().slice(0, 7);
+      const q = String(state.followupSearchQuery || '').trim().toLocaleLowerCase('ar');
+      const visible = state.followups.filter(r => r.monthKey === monthKey &&
+        (state.followupEmployeeFilter === 'all' || r.employeeName === state.followupEmployeeFilter) &&
+        (!q || [r.accountNumber,r.clientName,r.invoiceLine,r.amount,r.phone,r.employeeName,r.employeeNotes,r.managerComment].some(v => String(v ?? '').toLocaleLowerCase('ar').includes(q)))
+      ).map(r => r.id);
+      state.selectedFollowupIds = checked ? [...new Set([...state.selectedFollowupIds, ...visible])] : state.selectedFollowupIds.filter(id => !visible.includes(id));
+      render();
+    };
+
+    window.deleteOneFollowup = async function(id) {
+      if (!state.isAdminLoggedIn) return alert('الحذف متاح للمدير فقط.');
+      if (!confirm('تأكيد حذف إفادة هذا العميل؟ لا يمكن التراجع عن الحذف.')) return;
+      await deleteFollowupRecords([id]);
+    };
+
+    window.deleteSelectedFollowups = async function() {
+      if (!state.isAdminLoggedIn) return alert('الحذف متاح للمدير فقط.');
+      const ids = state.selectedFollowupIds.slice();
+      if (!ids.length) return alert('حدد إفادة واحدة على الأقل أولًا.');
+      if (!confirm(`تأكيد حذف ${ids.length} إفادة محددة؟ لا يمكن التراجع عن الحذف.`)) return;
+      await deleteFollowupRecords(ids);
+    };
+
+    window.deleteAllVisibleFollowups = async function() {
+      if (!state.isAdminLoggedIn) return alert('الحذف متاح للمدير فقط.');
+      const monthKey = getTodayString().slice(0, 7);
+      const q = String(state.followupSearchQuery || '').trim().toLocaleLowerCase('ar');
+      const rows = state.followups.filter(r => r.monthKey === monthKey &&
+        (state.followupEmployeeFilter === 'all' || r.employeeName === state.followupEmployeeFilter) &&
+        (!q || [r.accountNumber,r.clientName,r.invoiceLine,r.amount,r.phone,r.employeeName,r.employeeNotes,r.managerComment].some(v => String(v ?? '').toLocaleLowerCase('ar').includes(q)))
+      );
+      if (!rows.length) return alert('لا توجد إفادات ضمن النتائج الحالية.');
+      const label = state.followupEmployeeFilter === 'all' ? 'كل نتائج البحث والفلتر' : `كل إفادات الموظف ${state.followupEmployeeFilter}`;
+      if (!confirm(`تأكيد حذف ${rows.length} إفادة من ${label}؟ لا يمكن التراجع عن الحذف.`)) return;
+      await deleteFollowupRecords(rows.map(r => r.id));
+    };
+
+    async function deleteFollowupRecords(ids) {
+      if (!state.isAdminLoggedIn) return alert('الحذف متاح للمدير فقط.');
+      if (!window.CloudDB?.db || !window.CloudDB?.auth?.currentUser) return alert('لا يمكن الحذف بدون اتصال Firebase. لم يتم حذف أي بيانات.');
+      try {
+        const { db, appId, doc, deleteDoc } = window.CloudDB;
+        for (let i = 0; i < ids.length; i += 200) {
+          await Promise.all(ids.slice(i, i + 200).map(id => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'followups', id))));
+        }
+        state.selectedFollowupIds = state.selectedFollowupIds.filter(id => !ids.includes(id));
+        alert(`تم حذف ${ids.length} إفادة بنجاح، وسيختفي الحذف عند باقي الأجهزة المتصلة.`);
+      } catch (err) {
+        console.error('Followup delete failed:', err);
+        alert('تعذر حذف بعض الإفادات. راجع اتصال Firebase وصلاحيات قاعدة البيانات.');
+      }
     }
 
     window.handleFollowupSubmit = async function(e) {
