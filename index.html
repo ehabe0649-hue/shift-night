@@ -11,7 +11,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, query, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, query, setDoc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAgkwoY5Fvpo8_G1CascrQ3T2DqKCjVVyg",
@@ -29,7 +29,7 @@
     const db = getFirestore(app);
 
     window.CloudDB = {
-      db, auth, appId, collection, addDoc, onSnapshot, deleteDoc, doc, query, setDoc, getDoc,
+      db, auth, appId, collection, addDoc, onSnapshot, deleteDoc, doc, query, setDoc, getDoc, updateDoc,
       signInAnonymously: signInAnonymously
     };
 
@@ -663,6 +663,8 @@ function getSantaHatHTML() {
       isAdminLoggedIn: false,
       currentTheme: localStorage.getItem('shift_night_theme') || 'winter',
       collections: JSON.parse(localStorage.getItem('shift_night_local_fallback')) || [],
+      followups: [],
+      followupSuccessMsg: '',
       newsTicker: '',
       isTickerActive: false,
       tickerSpeed: 80,
@@ -869,6 +871,12 @@ function getSantaHatHTML() {
           state.isCloudConnected = false;
           render();
         });
+
+        const followupsRef = collection(db, 'artifacts', appId, 'public', 'data', 'followups');
+        onSnapshot(followupsRef, (snapshot) => {
+          state.followups = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+          render();
+        }, (error) => console.error('Firestore followups listener error:', error));
 
         const audioSettingsRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'celebration_audio');
         onSnapshot(audioSettingsRef, (docSnap) => {
@@ -1285,14 +1293,15 @@ function renderGlobalBackgroundCard() {
             <button onclick="setTheme('light')" class="p-2 rounded-xl hover:bg-slate-800 text-slate-300 text-xs font-bold transition-all ${state.currentTheme === 'light' ? 'bg-slate-800 border border-slate-400' : ''}">☀️</button>
             <button onclick="setTheme('winter')" class="p-2 rounded-xl hover:bg-slate-800 text-pink-400 text-xs font-bold transition-all ${state.currentTheme === 'winter' ? 'bg-slate-800 border border-pink-400/40' : ''}">🎄</button>
              </div>
-              ${state.currentView === 'employee' ? `
-                <button onclick="navigate('admin_login')" class="bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs px-4 py-2.5 rounded-2xl shadow-lg">
-                  Admin Login 🔒
-                </button>
+              ${state.currentView === 'employee' || state.currentView === 'followup' ? `
+                <button onclick="navigate('employee')" class="${state.currentView === 'employee' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-amber-300 border border-slate-700'} font-black text-xs px-3 py-2.5 rounded-xl">تسجيل التحصيل</button>
+                <button onclick="navigate('followup')" class="${state.currentView === 'followup' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-emerald-300 border border-slate-700'} font-black text-xs px-3 py-2.5 rounded-xl">📋 متابعة</button>
+                <button onclick="navigate('admin_login')" class="bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs px-4 py-2.5 rounded-2xl shadow-lg">Admin Login 🔒</button>
               ` : `
                 <button onclick="navigate('employee')" class="bg-slate-800 text-amber-400 border border-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-2xl">
                   واجهة الموظف
                 </button>
+                <button onclick="navigate('followup')" class="bg-slate-800 text-emerald-300 border border-emerald-700 font-bold text-xs px-3.5 py-2.5 rounded-2xl">📋 متابعة</button>
                 ${state.isAdminLoggedIn ? `
                   <button onclick="logoutAdmin()" class="bg-red-950/80 text-red-300 border border-red-800 font-bold text-xs px-3.5 py-2.5 rounded-2xl">
                     Logout
@@ -1547,6 +1556,31 @@ function renderGlobalBackgroundCard() {
             </form>
           </div>
         `;
+      }
+
+      if (state.currentView === 'followup') {
+        const monthKey = getTodayString().slice(0, 7);
+        const rows = state.followups.filter(x => x.monthKey === monthKey).sort((a,b) => (a.createdAt || 0) - (b.createdAt || 0));
+        return `
+          <div class="max-w-6xl mx-auto space-y-6">
+            <section class="glass-card rounded-3xl p-6 sm:p-8 border border-emerald-500/20">
+              <div class="mb-6 text-center"><h2 class="text-2xl font-black text-emerald-300">📋 متابعة العملاء</h2><p class="text-xs text-slate-400 mt-2">أضف بيانات العميل، وسيظهر للجميع بالترتيب من الأقدم للأحدث.</p></div>
+              ${state.followupSuccessMsg ? `<div class="mb-4 rounded-xl bg-emerald-950 text-emerald-300 p-3 text-sm font-bold">${state.followupSuccessMsg}</div>` : ''}
+              <form onsubmit="handleFollowupSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <label class="text-xs font-bold text-amber-300">رقم الأكونت<input id="fuAccount" required class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100" placeholder="رقم الأكونت"></label>
+                <label class="text-xs font-bold text-amber-300">اسم العميل<input id="fuClient" required class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100" placeholder="اسم العميل"></label>
+                <label class="text-xs font-bold text-amber-300">رقم الخط اللي عليه الفاتورة<input id="fuLine" required class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100" placeholder="رقم الخط"></label>
+                <label class="text-xs font-bold text-amber-300">المبلغ<input id="fuAmount" type="number" min="0" step="0.01" required class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100" placeholder="المبلغ"></label>
+                <label class="text-xs font-bold text-amber-300">رقم التواصل<input id="fuPhone" type="tel" required class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100" placeholder="رقم التواصل"></label>
+                <label class="text-xs font-bold text-amber-300">اسم الموظف<select id="fuEmployee" required class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100"><option value="">اختر الموظف</option>${INITIAL_EMPLOYEES.map(n => `<option value="${n}">${n}</option>`).join('')}</select></label>
+                <label class="text-xs font-bold text-amber-300 sm:col-span-2 lg:col-span-3">ملاحظات الموظف<textarea id="fuNotes" rows="2" class="mt-2 w-full rounded-xl bg-slate-900 border border-slate-700 p-3 text-slate-100" placeholder="ملاحظات عن العميل..."></textarea></label>
+                <button type="submit" class="sm:col-span-2 lg:col-span-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 p-3 font-black text-slate-950">إضافة للمتابعة ➕</button>
+              </form>
+            </section>
+            <section class="space-y-4"><div class="flex items-center justify-between gap-3"><h3 class="text-xl font-black text-slate-100">عملاء الشهر الحالي</h3><span class="text-xs text-slate-400">${rows.length} عميل — ترتيب الإضافة</span></div>
+              ${rows.length ? rows.map((r,i) => `<article class="glass-card rounded-2xl border border-slate-700 p-5"><div class="flex flex-wrap justify-between gap-2 mb-3"><strong class="text-emerald-300">#${i+1} — ${escapeHtml(r.clientName || '')}</strong><span class="text-xs text-slate-400">${new Date(r.createdAt || 0).toLocaleString('ar-EG')}</span></div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-sm text-slate-200"><div>رقم الأكونت: <b>${escapeHtml(r.accountNumber || '')}</b></div><div>رقم الخط: <b>${escapeHtml(r.invoiceLine || '')}</b></div><div>المبلغ: <b>${formatCurrency(Number(r.amount) || 0)} ج.م</b></div><div>رقم التواصل: <b>${escapeHtml(r.phone || '')}</b></div><div>الموظف: <b>${escapeHtml(r.employeeName || '')}</b></div><div>ملاحظات الموظف: <b>${escapeHtml(r.employeeNotes || '—')}</b></div></div><div class="mt-4 rounded-xl bg-slate-950/70 p-3"><div class="text-xs font-black text-amber-300 mb-2">ملاحظات المدير</div>${state.isAdminLoggedIn ? `<textarea id="fuComment-${r.id}" rows="2" class="w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-sm text-white" placeholder="اكتب نتيجة المكالمة أو تعليق المدير...">${escapeHtml(r.managerComment || '')}</textarea><button onclick="saveFollowupComment('${r.id}')" class="mt-2 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950">حفظ تعليق المدير</button>` : `<p class="text-sm text-slate-300 whitespace-pre-wrap">${escapeHtml(r.managerComment || 'لم يضف المدير تعليقًا بعد.')}</p>`}</div></article>`).join('') : `<div class="glass-card rounded-2xl p-8 text-center text-slate-400">لا توجد عملاء مضافون للمتابعة هذا الشهر.</div>`}
+            </section>
+          </div>`;
       }
 
       if (state.currentView === 'admin_login') {
@@ -1864,6 +1898,44 @@ function renderGlobalBackgroundCard() {
         console.error('Bulk delete error:', err);
         alert('حصلت مشكلة أثناء الحذف. راجع الاتصال وحاول مرة أخرى.');
       }
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>\"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    window.handleFollowupSubmit = async function(e) {
+      e.preventDefault();
+      if (!window.CloudDB?.db || !window.CloudDB?.auth?.currentUser) {
+        alert('المتابعة تحتاج اتصال Firebase. اتأكد إن حالة البرنامج متصل سحابياً ثم حاول مرة أخرى.'); return;
+      }
+      const record = {
+        accountNumber: document.getElementById('fuAccount').value.trim(),
+        clientName: document.getElementById('fuClient').value.trim(),
+        invoiceLine: document.getElementById('fuLine').value.trim(),
+        amount: Number(document.getElementById('fuAmount').value),
+        phone: document.getElementById('fuPhone').value.trim(),
+        employeeName: document.getElementById('fuEmployee').value,
+        employeeNotes: document.getElementById('fuNotes').value.trim(),
+        managerComment: '', createdAt: Date.now(), monthKey: getTodayString().slice(0,7)
+      };
+      try {
+        const { db, appId, collection, addDoc } = window.CloudDB;
+        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'followups'), record);
+        state.followupSuccessMsg = 'تمت إضافة العميل للمتابعة وظهر عند باقي الموظفين ✅';
+        render();
+      } catch (err) { console.error('Followup add failed:', err); alert('تعذرت إضافة العميل. راجع اتصال Firebase والصلاحيات.'); }
+    };
+
+    window.saveFollowupComment = async function(id) {
+      if (!state.isAdminLoggedIn) return alert('إضافة تعليق المتابعة متاحة للمدير فقط.');
+      const input = document.getElementById('fuComment-' + id);
+      if (!input || !window.CloudDB?.db || !window.CloudDB?.auth?.currentUser) return alert('تعذر الاتصال بقاعدة البيانات.');
+      try {
+        const { db, appId, doc, updateDoc } = window.CloudDB;
+        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'followups', id), { managerComment: input.value.trim(), managerCommentAt: Date.now() });
+        alert('تم حفظ ملاحظات المدير ومشاركتها مع الموظفين ✅');
+      } catch (err) { console.error('Followup comment save failed:', err); alert('تعذر حفظ تعليق المدير. راجع صلاحيات Firebase.'); }
     };
 
     window.handleEmployeeSubmit = async function(e) {
